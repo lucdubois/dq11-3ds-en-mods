@@ -8,7 +8,7 @@ There are two ways to use the mods:
 | | What you get | What you need |
 |---|---|---|
 | [Plugin](#plugin-with-an-in-game-menu) | A `.3gx` plugin with a menu to switch features and change settings while playing | Luma3DS with its plugin loader, or Azahar |
-| [Web builder](#web-builder) | A `code.ips` with the features you tick | A browser, Luma3DS or Azahar |
+| [Web builder](#web-builder) | A `code.ips` with the features you select | A browser, Luma3DS or Azahar |
 
 This repository also holds the tools that make both (see [Building from source](#building-from-source)). It contains no game data.
 
