@@ -3,7 +3,7 @@
 Code patches for the Nintendo 3DS version of *Dragon Quest XI: Sugisarishi Toki o Motomete*, built against the
 English fan translation by World Tree Translation (v1). They run on a New 3DS with Luma3DS and in the Azahar emulator.
 
-There are two ways to get them:
+There are two ways to use the mods:
 
 | | What you get | What you need |
 |---|---|---|
@@ -26,13 +26,12 @@ This repository also holds the tools that make both (see [Building from source](
 The game's 3D mode never uses the stereoscopic screen. With this the game draws a second picture for the right
 eye, so the 3D slider works.
 
-- Text, menus and icons sit at screen depth, and nothing in the scene comes out in front of them.
-- Drawing two pictures is too much for the console in busy towns, which drop from 30 to 20 frames per second.
-  Two options deal with that:
+- Drawing two pictures is too much for the console in busy maps, which drop from 30 to 20 frames per second.
+  Two options attempt to deal with that, with varying results:
   - Catch-up (`--catchup`) keeps the game at normal speed when frames are slow. Without it a town at 20 fps plays at two thirds speed.
   - Far NPCs left out (`--cull`), but only in scenes that are heavy and actually running slowly.
     They fade out between 12 and 15 units from the camera. Holding ZL can show them all (`--zl`).
-- With the slider at zero the game is drawn once, as usual.
+- With the slider at zero the game is drawn as usual.
 
 ## Plugin with an in-game menu
 
@@ -51,8 +50,7 @@ running game, so nothing has to be rebuilt to change an option:
    `sdmc` folder).
 2. Luma3DS: open the Rosalina menu (L + Down + Select by default) and turn on "Plugin Loader".
    Azahar: turn on "Enable 3GX plugin loader" in the system settings.
-3. Remove any `code.ips` of these mods. The plugin checks the game's code before touching it, and does nothing
-   (with a red message) if a patch is already applied or the game is another version.
+3. Remove any `code.ips` of these mods. The plugin checks the game's code before touching it, and does nothing if a patch is already applied or the game is another version.
 
 **Building the plugin**
 
@@ -79,10 +77,6 @@ python3 plugin/test/run.py <game.3ds or game.cia>          # from the top folder
 
 ## Web builder
 
-`docs/` is a page that makes the patch in the browser, with a checkbox per feature and inputs for the settings.
-It needs neither Python nor clang nor the game. To publish it, turn on GitHub Pages for the repository with
-"Deploy from a branch", folder `/docs`.
-
 A browser cannot assemble code, so `docs/data.js` holds every piece of the patch already assembled. It is
 made on a computer that has the game, and committed. After any change to `mod/build.py`:
 
@@ -90,8 +84,6 @@ made on a computer that has the game, and committed. After any change to `mod/bu
 python3 mod/mkweb.py <game.3ds or game.cia>     # writes docs/data.js
 node docs/test.mjs <game.3ds or game.cia>       # every combination of options, compared with build.py
 ```
-
-To try the page locally, open `docs/index.html` in a browser.
 
 ## Building from source
 
