@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dragon Quest XI (3DS) mod builder</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fbfaf7; --fg: #1d1c1a; --muted: #6a675f; --line: #d9d5cb; --card: #fff; --accent: #2f5fb3; --accent-fg: #fff; --ok: #1f7a3d; --bad: #b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #17171a; --fg: #ecebe7; --muted: #a09d95; --line: #36363c; --card: #1f1f24; --accent: #8fb4ff; --accent-fg: #10131a; --ok: #6fcf8e; --bad: #ff8a80; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+  h1 { font-size: 1.7rem; line-height: 1.2; margin: 0 0 .5rem; }
+  h2 { font-size: 1.15rem; margin: 0 0 .25rem; }
+  p { margin: .5rem 0; }
+  .lead, .hint, small { color: var(--muted); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem 1.25rem; margin: 1.25rem 0; }
+  .opt { margin: .9rem 0 0; }
+  .opt > label { display: flex; gap: .6rem; align-items: baseline; font-weight: 600; cursor: pointer; }
+  .opt > label input { flex: none; width: 1.05rem; height: 1.05rem; margin: 0; position: relative; top: .12rem; }
+  .opt .hint { margin: .1rem 0 0 1.65rem; font-size: .93rem; }
+  .sub { margin: .5rem 0 0 1.65rem; display: grid; grid-template-columns: 1fr auto; gap: .45rem 1rem; align-items: center; font-size: .95rem; }
+  .sub[hidden] { display: none; }
+  .sub label { font-weight: 400; cursor: pointer; }
+  .sub .check { grid-column: 1 / -1; display: flex; gap: .55rem; align-items: baseline; }
+  input[type=number], select { width: 6.5rem; padding: .3rem .45rem; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+  button { font: inherit; font-weight: 600; padding: .7rem 1.3rem; border-radius: 8px; border: 0; background: var(--accent); color: var(--accent-fg); cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  code { font: .9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: color-mix(in srgb, var(--line) 45%, transparent); padding: .08em .3em; border-radius: 4px; overflow-wrap: anywhere; }
+  .status { margin: .6rem 0 0; font-size: .95rem; min-height: 1.4em; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  ol { padding-left: 1.3rem; margin: .4rem 0; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Dragon Quest XI (3DS) mod builder</h1>
+  <p class="lead">Pick what you want, then download a <code>code.ips</code> patch for the English fan translation (World Tree Translation, v1) of the Nintendo 3DS game. Everything happens in this page: no game data is needed and nothing is uploaded.</p>
+
+  <form id="form">
+  <section>
+    <h2>Camera and comfort</h2>
+    <div class="opt">
+      <label><input type="checkbox" id="tilt" checked> Camera tilt</label>
+      <p class="hint">The C-stick also moves the camera up and down.</p>
+      <div class="sub" data-for="tilt">
+        <label for="LOOK_UP">Most tilt up (degrees)</label><input type="number" id="LOOK_UP">
+        <label for="LOOK_DOWN">Most tilt down (degrees)</label><input type="number" id="LOOK_DOWN">
+        <label for="SPEED">Tilt speed (1 = as fast as turning)</label><input type="number" id="SPEED">
+        <label for="DEADZONE">Dead zone, so sideways pushes don't tilt</label><input type="number" id="DEADZONE">
+      </div>
+    </div>
+    <div class="opt">
+      <label><input type="checkbox" id="nudge" checked> Springy nudge in cutscenes and battles</label>
+      <p class="hint">Where the camera is fixed, the C-stick nudges the view and it springs back.</p>
+      <div class="sub" data-for="nudge">
+        <label for="CS_AMOUNT">Strength (share of the view)</label><input type="number" id="CS_AMOUNT">
+      </div>
+    </div>
+    <div class="opt">
+      <label><input type="checkbox" id="invert"> Invert up and down</label>
+      <p class="hint">Applies to the tilt and the nudge.</p>
+    </div>
+    <div class="opt">
+      <label><input type="checkbox" id="skipIntro" checked> Skippable intro</label>
+      <p class="hint">Hold Y to skip the opening movie of a new game.</p>
+    </div>
+    <div class="opt">
+      <label><input type="checkbox" id="fast" checked> Fast battles</label>
+      <p class="hint">Hold ZR in battle.</p>
+      <div class="sub" data-for="fast">
+        <label for="fastSpeed">Speed while ZR is held</label><select id="fastSpeed"></select>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Speed</h2>
+    <div class="opt">
+      <label><input type="checkbox" id="catchup" checked> Keep normal game speed when frames are slow</label>
+      <p class="hint">The game slows down when it can't keep 30 frames per second. With this it stays at normal speed, with less smooth motion. Recommended with 3D.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Stereoscopic 3D <small>(New 3DS only, experimental)</small></h2>
+    <div class="opt">
+      <label><input type="checkbox" id="s3d" checked> Make the 3D slider work</label>
+      <p class="hint">Draws a second picture for the right eye. Busy towns drop to 20 frames per second.</p>
+      <div class="sub" data-for="s3d">
+        <label for="DEPTH">Depth at full slider</label><input type="number" id="DEPTH">
+        <label class="check"><input type="checkbox" id="bars"> Show frame-time bars on the bottom screen (for measuring)</label>
+      </div>
+    </div>
+    <div class="opt" data-for="s3d">
+      <label><input type="checkbox" id="cull" checked> Leave out far NPCs</label>
+      <p class="hint">Only in scenes that are busy and actually running slowly. It gains a few frames there.</p>
+      <div class="sub" data-for="s3d cull">
+        <label for="CULL_DIST">Gone beyond this distance (the hero is about 6 away)</label><input type="number" id="CULL_DIST">
+        <label class="check"><input type="checkbox" id="fade" checked> Fade them out instead of popping</label>
+        <label for="CULL_FADE" data-for="s3d cull fade">Fade starts at this distance</label><input type="number" id="CULL_FADE" data-for="s3d cull fade">
+        <label class="check"><input type="checkbox" id="zl" checked> Hold ZL to temporarily show every NPC</label>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Download</h2>
+    <p><button type="submit" id="go" disabled>Download code.ips</button></p>
+    <p class="status" id="status" role="status">Loading…</p>
+    <p class="hint">The same patch from the command line: <code id="cmd"></code></p>
+  </section>
+  </form>
+
+  <section>
+    <h2>Check your copy of the game <small>(optional)</small></h2>
+    <p class="hint">The patch is made for one exact version of the game's code: the game with v1 of the translation applied. Choose your decrypted, translated <code>.3ds</code> or <code>.cia</code> to check that it matches. The file is read here in the browser and is not sent anywhere.</p>
+    <p><input type="file" id="rom" accept=".3ds,.cia,.bin"></p>
+    <p class="status" id="romStatus" role="status"></p>
+  </section>
+
+  <section>
+    <h2>Installing</h2>
+    <p><strong>New 3DS with Luma3DS</strong></p>
+    <ol>
+      <li>Copy the file to <code>/luma/titles/0004000000199200/code.ips</code> on the SD card.</li>
+      <li>Hold Select while booting and turn on "Enable game patching".</li>
+    </ol>
+    <p><strong>Azahar</strong></p>
+    <ol>
+      <li>Copy the file to <code>load/mods/0004000000199200/exefs/code.ips</code> in Azahar's user folder.</li>
+      <li>Start the game from a normal save. A save state brings back the code it was saved with.</li>
+    </ol>
+  </section>
+</main>
+<script src="data.js"></script>
+<script src="builder.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const status = $('status');
+  const data = window.DQ11_DATA;
+  if (!data) {
+    status.textContent = 'Could not load the mod data (data.js).';
+    status.className = 'status bad';
+    return;
+  }
+  // inputs from the data file
+  for (const [n, s] of Object.entries(data.settings)) {
+    const el = $(n); el.min = s.min; el.max = s.max; el.step = s.step; el.value = s.default; el.title = `${s.min} to ${s.max}`;
+  }
+  for (const n of data.speeds) $('fastSpeed').add(new Option(n + ' times', n, n === data.defaultSpeed, n === data.defaultSpeed));
+
+  function options() {
+    const on = (id) => $(id).checked;
+    const values = {};
+    for (const [n, s] of Object.entries(data.settings)) {
+      let v = parseFloat($(n).value);
+      if (!isFinite(v)) v = s.default;
+      values[n] = Math.min(s.max, Math.max(s.min, v));
+    }
+    if (!on('fade') || values.CULL_FADE > values.CULL_DIST) values.CULL_FADE = values.CULL_DIST;   // no fade
+    return {
+      tilt: on('tilt'), nudge: on('nudge'), skipIntro: on('skipIntro'), invert: on('invert'),
+      fastSpeed: on('fast') ? Number($('fastSpeed').value) : 0,
+      mode: on('s3d') ? (on('cull') ? (on('zl') ? 'cullzl' : 'cull') : 'both') : 'none',
+      bars: on('s3d') && on('bars'), catchup: on('catchup'), values,
+    };
+  }
+  function command(o) {
+    const f = [];
+    if (!o.tilt) f.push('--no-tilt'); if (!o.nudge) f.push('--no-nudge'); if (!o.skipIntro) f.push('--no-skip-intro');
+    if (!o.fastSpeed) f.push('--no-fast-battles'); else if (o.fastSpeed !== data.defaultSpeed) f.push('BATTLE_SPEED=' + o.fastSpeed);
+    if (o.invert) f.push('--invert');
+    if (o.mode === 'both') f.push('--stereo', '--both'); if (o.mode === 'cull') f.push('--cull'); if (o.mode === 'cullzl') f.push('--cull', '--zl');
+    if (o.bars) f.push('--profile'); if (o.catchup) f.push('--catchup');
+    const used = { LOOK_UP: o.tilt, LOOK_DOWN: o.tilt, SPEED: o.tilt, DEADZONE: o.tilt, CS_AMOUNT: o.nudge, DEPTH: o.mode !== 'none', CULL_DIST: o.mode.startsWith('cull'), CULL_FADE: o.mode.startsWith('cull') };
+    for (const [n, s] of Object.entries(data.settings)) if (used[n] && o.values[n] !== s.default) f.push(n + '=' + o.values[n]);
+    return 'python3 mod/build.py <game> code.ips' + (f.length ? ' ' + f.join(' ') : '');
+  }
+  function refresh() {
+    for (const el of document.querySelectorAll('[data-for]')) {
+      el.hidden = !el.dataset.for.split(' ').every((id) => $(id).checked);
+    }
+    const o = options();
+    const nothing = !o.tilt && !o.nudge && !o.skipIntro && !o.fastSpeed && o.mode === 'none' && !o.catchup;
+    $('go').disabled = nothing;
+    $('cmd').textContent = command(o);
+    status.className = 'status';
+    status.textContent = nothing ? 'Nothing is selected.' : '';
+  }
+  $('form').addEventListener('input', refresh);
+  $('form').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    try {
+      const ips = DQ11Builder.buildIps(data, options());
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([ips], { type: 'application/octet-stream' }));
+      a.download = 'code.ips';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      status.className = 'status ok';
+      status.textContent = `code.ips made (${ips.length.toLocaleString()} bytes). See "Installing" below.`;
+    } catch (e) {
+      status.className = 'status bad';
+      status.textContent = 'Could not make the patch: ' + e.message;
+    }
+  });
+  $('rom').addEventListener('change', async () => {
+    const out = $('romStatus'), file = $('rom').files[0];
+    out.className = 'status'; out.textContent = '';
+    if (!file) return;
+    try {
+      const head = new Uint8Array(await file.slice(0, 0x20).arrayBuffer());
+      const off = DQ11Builder.codeOffset(file.name, head, file.size, data.codeSize);
+      if (off < 0 || off + data.codeSize > file.size) throw new Error('This is not a .3ds, a .cia or the game\'s code file.');
+      out.textContent = 'Checking…';
+      const code = await file.slice(off, off + data.codeSize).arrayBuffer();
+      const sum = [...new Uint8Array(await crypto.subtle.digest('SHA-1', code))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      if (sum === data.codeSha1) { out.className = 'status ok'; out.textContent = 'This is the version the patch is made for.'; }
+      else { out.className = 'status bad'; out.textContent = 'This file\'s code differs from the version the patch is made for (or the file is encrypted). The patch will probably not work with it.'; }
+    } catch (e) { out.className = 'status bad'; out.textContent = e.message; }
+  });
+  refresh();
+})();
+</script>
+</body>
+</html>

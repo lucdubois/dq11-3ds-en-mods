@@ -1,0 +1,250 @@
+// Dragon Quest XI (3DS) mods as a Luma3DS / Azahar 3GX plugin: the same patches as build.py and the web builder,
+// written into the running game, with a menu (Select) to switch them and change their numbers while playing.
+// The patch bytes come from patches.inc (python3 mod/mkplugin.py <game>).
+#include <3ds.h>
+#include "csvc.h"
+#include <CTRPluginFramework.hpp>
+#include <string>
+#include <vector>
+
+extern "C" void DQ_FrameHook(void);
+extern "C" void DQ_OnFrame(void);
+
+namespace CTRPluginFramework
+{
+    static const char *kConfigFile = "dq11mods.cfg";
+
+#define MEM(a) ((void *)(a))
+#include "patch.hpp"
+
+    static Options gOpt;
+    static volatile bool gPending = false;      // options changed: the game applies them at its next frame
+    static bool gGameOk = false;
+
+    static void Apply(void)     // only between two frames of the game, or before it starts
+    {
+        static int last = -1;
+        int s3d = S3dPiece(gOpt);
+        if (s3d != last) memset((void *)0x839fc8, 0, 0x18);     // the 3D and catch-up code's own memory, as at game start
+        last = s3d;
+        PutAllIn(gOpt);
+        svcFlushEntireDataCache();
+        svcInvalidateEntireInstructionCache();
+    }
+
+    // ---- the game side ----
+    static u32 Crc32(const u8 *p, u32 n)
+    {
+        static u32 table[256];
+        if (!table[1])
+            for (u32 i = 0; i < 256; i++)
+            {
+                u32 c = i;
+                for (int k = 0; k < 8; k++) c = (c >> 1) ^ (c & 1 ? 0xedb88320u : 0);
+                table[i] = c;
+            }
+        u32 c = 0xffffffffu;
+        while (n--) c = table[(c ^ *p++) & 0xff] ^ (c >> 8);
+        return ~c;
+    }
+
+    static u32 Branch(u32 from, u32 to, bool link) { return (link ? 0xeb000000u : 0xea000000u) | (((to - from - 8) >> 2) & 0xffffffu); }
+
+    static void InstallFrameHook(void)
+    {
+        // 0x5b1d40 is a second, identical copy of the function at 0x5b0430: send it there, which frees its body.
+        // The 3D and catch-up pieces do the same and live in that body; its last words hold our jump to the plugin.
+        const u32 kCopy = 0x5b1d40, kFirst = 0x5b0430, kVeneer = 0x5b22cc, kCall = 0x1021e8, kTarget = 0x10490c;
+        if (*(u32 *)kCall != Branch(kCall, kTarget, true)) return;
+        *(u32 *)kCopy = Branch(kCopy, kFirst, false);
+        ((u32 *)kVeneer)[0] = 0xe51ff004;           // ldr pc, [pc, #-4]
+        ((u32 *)kVeneer)[1] = (u32)&DQ_FrameHook;
+        *(u32 *)kCall = Branch(kCall, kVeneer, true);
+    }
+
+    static bool LoadOptions(void)
+    {
+        File f;
+        Options o;
+        if (File::Open(f, kConfigFile, File::READ) != 0) return false;
+        bool ok = f.Read(&o, sizeof(o)) == 0 && o.magic == kMagic && o.version == kVersion;
+        f.Close();
+        if (!ok) return false;
+        for (int i = 0; i < N_SETTINGS; i++)
+            if (!(o.v[i] >= kSettings[i].min && o.v[i] <= kSettings[i].max)) o.v[i] = kSettings[i].def;
+        gOpt = o;
+        return true;
+    }
+
+    static void SaveOptions(void)
+    {
+        File f;
+        if (File::Open(f, kConfigFile, File::RWC) != 0) return;
+        f.Write(&gOpt, sizeof(gOpt));
+        f.Close();
+    }
+
+    // Called before the game starts
+    void    PatchProcess(FwkSettings &settings)
+    {
+        // The C-stick, ZL and ZR come from a service (ir:rst) that takes one client only. Left to itself the framework opens
+        // it before the game can, and the game then never sees them. This makes the framework read the game's input instead.
+        settings.UseGameHidMemory = true;
+        settings.AreN3DSButtonsAvailable = false;
+        SetDefaults(gOpt);
+        if ((u32)Process::GetTitleID() != 0x00199200) return;
+        Process::ProtectMemory(0x100000, 0x1000);       // makes the whole game writable
+        for (u32 i = 0; i < sizeof(kCheck) / sizeof(kCheck[0]); i++)
+            if (Crc32((const u8 *)kCheck[i][0], 0x1000) != kCheck[i][1]) return;
+        gGameOk = true;
+        LoadOptions();
+        InstallFrameHook();
+        Apply();
+    }
+
+    void    OnProcessExit(void) {}
+
+    // ---- the menu ----
+    struct Toggle { const char *label; u8 Options::*field; const char *note; };
+    static const Toggle kToggles[] =
+    {
+        {"Camera tilt", &Options::tilt, "The C-stick also moves the camera up and down."},
+        {"Springy nudge", &Options::nudge, "Where the camera is fixed (cutscenes, battles, some rooms), the C-stick nudges the view and it springs back."},
+        {"Invert up and down", &Options::invert, "For the tilt and the nudge."},
+        {"Skippable intro", &Options::skipIntro, "Hold Y to skip the opening movie of a new game."},
+        {"Keep game speed when slow", &Options::catchup, "The game slows down when it cannot keep 30 frames per second. With this it stays at normal speed, with less smooth motion."},
+        {"3D slider works", &Options::s3d, "New 3DS only. Draws a second picture for the right eye. Busy towns drop to 20 frames per second."},
+        {"Leave out far NPCs", &Options::cull, "With 3D, only in scenes that are busy and actually running slowly."},
+        {"Fade far NPCs", &Options::fade, "Instead of popping in and out."},
+        {"ZL shows every NPC", &Options::zl, "Hold ZL to temporarily show every NPC."},
+        {"Timing bars", &Options::bars, "With 3D: CPU, GPU and frame time on the bottom screen, 4 pixels per millisecond."},
+    };
+    enum { T_TILT, T_NUDGE, T_INVERT, T_SKIP, T_CATCHUP, T_S3D, T_CULL, T_FADE, T_ZL, T_BARS, N_TOGGLES };
+    static MenuEntry *gToggle[N_TOGGLES], *gNumber[N_SETTINGS], *gFast;
+
+    static void RefreshNames(void)
+    {
+        for (int i = 0; i < N_TOGGLES; i++)
+            gToggle[i]->Name() = std::string(kToggles[i].label) + (gOpt.*kToggles[i].field ? ": ON" : ": off");
+        for (int i = 0; i < N_SETTINGS; i++)
+            gNumber[i]->Name() = std::string(kSettings[i].name) + ": " + Utils::Format("%g", gOpt.v[i]);
+        gFast->Name() = gOpt.fast ? Utils::Format("Fast battles (hold ZR): %d times", gOpt.fast) : std::string("Fast battles (hold ZR): off");
+    }
+
+    static void Changed(void)
+    {
+        SaveOptions();
+        RefreshNames();
+        gPending = true;
+    }
+
+    static void OnToggle(MenuEntry *entry)
+    {
+        const Toggle &t = kToggles[(int)(intptr_t)entry->GetArg()];
+        gOpt.*t.field = !(gOpt.*t.field);
+        Changed();
+    }
+
+    static void OnFast(MenuEntry *entry)
+    {
+        int i = 0;
+        while (i < N_SPEEDS && kSpeeds[i] != gOpt.fast) i++;
+        gOpt.fast = i >= N_SPEEDS ? kSpeeds[0] : i + 1 < N_SPEEDS ? kSpeeds[i + 1] : 0;    // off, 2, 3, 4, off...
+        Changed();
+    }
+
+    static void OnNumber(MenuEntry *entry)
+    {
+        int i = (int)(intptr_t)entry->GetArg();
+        const Setting &s = kSettings[i];
+        Keyboard kb(std::string(s.name) + Utils::Format("\n%g to %g (normally %g)", s.min, s.max, s.def));
+        float f = gOpt.v[i];
+        if (kb.Open(f, f) < 0) return;
+        gOpt.v[i] = f < s.min ? s.min : f > s.max ? s.max : f;
+        Changed();
+    }
+
+    static void OnDefaults(MenuEntry *entry)
+    {
+        if (!MessageBox("Put every option back to normal?", DialogType::DialogYesNo)()) return;
+        SetDefaults(gOpt);
+        Changed();
+    }
+
+    static MenuEntry *NewToggle(int i)
+    {
+        gToggle[i] = new MenuEntry(kToggles[i].label, nullptr, OnToggle, kToggles[i].note);
+        gToggle[i]->SetArg((void *)(intptr_t)i);
+        return gToggle[i];
+    }
+
+    static MenuEntry *NewNumber(int i)
+    {
+        gNumber[i] = new MenuEntry(kSettings[i].name, nullptr, OnNumber);
+        gNumber[i]->SetArg((void *)(intptr_t)i);
+        return gNumber[i];
+    }
+
+    static void InitMenu(PluginMenu &menu)
+    {
+        MenuFolder *camera = new MenuFolder("Camera");
+        *camera += NewToggle(T_TILT);
+        *camera += NewNumber(S_LOOK_UP);
+        *camera += NewNumber(S_LOOK_DOWN);
+        *camera += NewNumber(S_SPEED);
+        *camera += NewNumber(S_DEADZONE);
+        *camera += NewToggle(T_NUDGE);
+        *camera += NewNumber(S_CS_AMOUNT);
+        *camera += NewToggle(T_INVERT);
+        menu += camera;
+
+        MenuFolder *speed = new MenuFolder("Speed");
+        gFast = new MenuEntry("Fast battles", nullptr, OnFast, "Hold ZR in battle. Press A here to change the speed or turn it off.");
+        *speed += gFast;
+        *speed += NewToggle(T_CATCHUP);
+        *speed += NewToggle(T_SKIP);
+        menu += speed;
+
+        MenuFolder *s3d = new MenuFolder("Stereoscopic 3D", "New 3DS only.");
+        *s3d += NewToggle(T_S3D);
+        *s3d += NewNumber(S_DEPTH);
+        *s3d += NewToggle(T_CULL);
+        *s3d += NewNumber(S_CULL_DIST);
+        *s3d += NewToggle(T_FADE);
+        *s3d += NewNumber(S_CULL_FADE);
+        *s3d += NewToggle(T_ZL);
+        *s3d += NewToggle(T_BARS);
+        menu += s3d;
+
+        menu += new MenuEntry("Back to normal settings", nullptr, OnDefaults);
+        RefreshNames();
+    }
+
+    int     main(void)
+    {
+        PluginMenu *menu = new PluginMenu("Dragon Quest XI mods", 1, 0, 0,
+            "Camera tilt, fast battles, stereoscopic 3D and more for Dragon Quest XI with the World Tree Translation patch (v1).\nChanges take effect as soon as the menu is closed.");
+        menu->SynchronizeWithFrame(true);
+        menu->ShowWelcomeMessage(false);
+        if (gGameOk)
+        {
+            InitMenu(*menu);
+            OSD::Notify("DQ11 mods on. Select: menu");
+        }
+        else
+            OSD::Notify("DQ11 mods: not the expected game version, or a code.ips is in use. Nothing changed.", Color::Red);
+        menu->Run();
+        delete menu;
+        return (0);
+    }
+}
+
+void DQ_OnFrame(void)       // on the game's own thread, once per frame
+{
+    using namespace CTRPluginFramework;
+    if (gPending)
+    {
+        gPending = false;
+        Apply();
+    }
+}

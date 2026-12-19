@@ -1,0 +1,21 @@
+# game data, keys and saves must never be committed
+*.3ds
+*.cia
+*.bin
+*.sed
+*.sav
+*.cst
+*.zst
+*.ips
+all.s
+3ds-keys/
+mod/dev/data/
+mod/dev/state/
+mod/dev/venv/
+azahar-mac/
+__pycache__/
+.DS_Store
+
+# internal working notes and a personal save-copying tool, not part of the repo
+NOTES.md
+save-sync/
