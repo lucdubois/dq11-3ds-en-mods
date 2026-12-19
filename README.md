@@ -1,7 +1,7 @@
 # Dragon Quest XI (3DS) mods
 
 Code patches for the Nintendo 3DS version of *Dragon Quest XI: Sugisarishi Toki o Motomete*, built against the
-English fan translation by World Tree Translation (v1). They run on a New 3DS with Luma3DS and in the Azahar emulator.
+[English fan translation by World Tree Translation](https://world-tree-translation.github.io/DragonQuestXI3DSTranslation/) (v1). They run on a New 3DS with Luma3DS and in the Azahar emulator.
 
 There are two ways to use the mods:
 
@@ -77,13 +77,8 @@ python3 plugin/test/run.py <game.3ds or game.cia>          # from the top folder
 
 ## Web builder
 
-A browser cannot assemble code, so `docs/data.js` holds every piece of the patch already assembled. It is
-made on a computer that has the game, and committed. After any change to `mod/build.py`:
+Build your own code.ips file using the [Web builder](https://lucdubois.github.io/dq11-3ds-en-mods/).
 
-```
-python3 mod/mkweb.py <game.3ds or game.cia>     # writes docs/data.js
-node docs/test.mjs <game.3ds or game.cia>       # every combination of options, compared with build.py
-```
 
 ## Building from source
 
@@ -123,7 +118,7 @@ yellow line every 1/60 s.
 
 `--reproj` is a failed experiment (the right eye made from the left picture) and is kept only for reference.
 
-## Installing a code.ips
+## Installing code.ips
 
 The game's title ID is `0004000000199200`.
 
