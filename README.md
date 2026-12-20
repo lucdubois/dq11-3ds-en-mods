@@ -83,18 +83,6 @@ Copy `code.ips` to `load/mods/0004000000199200/exefs/code.ips` in Azahar's user 
 A save state brings back the code it was saved with. After installing a new `code.ips`, start the game and load a
 normal save.
 
-## What has been tested
-
-- The standard build is used on a real New 3DS and in Azahar.
-- The 3D build has been used on one New 3DS. Catch-up and the far-character rule were mostly tried in one busy
-  town; battles and cutscenes at low frame rates are untested.
-- Fast-forward outside battles was tried in Azahar only: walking covers exactly twice the ground at 2, and a
-  cutscene's camera cuts come about three times sooner at 3. Long cutscenes, shops and the console are untested.
-- Fast battles work on a real New 3DS. The automated check covers one ordinary battle only: no boss, no battle played to its end.
-- The plugin: in Azahar every option was switched on and off through the menu with the game running. On a real
-  New 3DS (Luma3DS v13.3) it loads and its menu works; the first version blocked the C-stick, ZL and ZR in the
-  game, and the fix for that has not been confirmed on the console yet.
-
 ## Building from source
 
 Nobody needs this to install the mods. This repository holds the tools that make the plugin and the web
