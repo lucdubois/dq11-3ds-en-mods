@@ -12,6 +12,7 @@
     down: (v) => -v.LOOK_DOWN,
     ex: (v) => v.CS_AMOUNT,
     ey: (v) => v.INV * v.CS_AMOUNT,
+    ff: (v) => v.FF_SPEED,
     depth: (v) => v.DEPTH,
     lim: (v) => v.CULL_DIST * v.CULL_DIST,
     fade: (v) => v.CULL_FADE * v.CULL_FADE,
@@ -25,7 +26,7 @@
     return {
       std: bit(o.tilt) + bit(o.nudge) + bit(o.skipIntro),
       fast: String(o.fastSpeed || 0),
-      s3d: [mode, bit(o.bars && mode !== 'none'), bit(o.catchup)].join(','),
+      s3d: [mode, bit(o.bars && mode !== 'none'), bit(o.catchup), bit(o.fastForward)].join(','),
     };
   }
 

@@ -8,7 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '..
 from mkweb import code_of, SETTINGS
 def flags(o, v):
     f = [x for x, on in (('--no-tilt', not o['tilt']), ('--no-nudge', not o['nudge']), ('--no-skip-intro', not o['skip']), ('--invert', o['invert']),
-                         ('--no-fast-battles', not o['fast']), ('--catchup', o['catchup']), ('--profile', o['s3d'] and o['bars'])) if on]
+                         ('--no-fast-battles', not o['fast']), ('--catchup', o['catchup']), ('--no-fast-forward', not o['ff']), ('--profile', o['s3d'] and o['bars'])) if on]
     if o['fast']: f.append('BATTLE_SPEED=%d' % o['fast'])
     if o['s3d']: f += ['--cull'] + ['--zl'] * o['zl'] if o['cull'] else ['--stereo', '--both']
     v = dict(v)
@@ -21,10 +21,10 @@ def main():
         subprocess.run(['c++', '-std=c++11', '-O1', '-o', exe, os.path.join(HERE, 'host.cpp')], check=True)
         sets = []; args = []; bad = 0
         for i in range(N):
-            o = {k: rnd.randint(0, 1) for k in ('tilt', 'nudge', 'skip', 'invert', 'catchup', 's3d', 'cull', 'fade', 'zl', 'bars')}; o['fast'] = rnd.choice((0, 2, 3, 4))
+            o = {k: rnd.randint(0, 1) for k in ('tilt', 'nudge', 'skip', 'invert', 'catchup', 's3d', 'cull', 'fade', 'zl', 'bars', 'ff')}; o['fast'] = rnd.choice((0, 2, 3, 4))
             v = {n: round(rnd.uniform(s[1], s[2]) / s[3]) * s[3] for n, s in SETTINGS.items()}
             v = {n: float('%g' % x) for n, x in v.items()}
-            args += [''.join(str(o[k]) for k in ('tilt', 'nudge', 'skip', 'invert', 'fast', 'catchup', 's3d', 'cull', 'fade', 'zl', 'bars'))] + [repr(v[n]) for n in SETTINGS]
+            args += [''.join(str(o[k]) for k in ('tilt', 'nudge', 'skip', 'invert', 'fast', 'catchup', 's3d', 'cull', 'fade', 'zl', 'bars', 'ff'))] + [repr(v[n]) for n in SETTINGS]
             out, ips = os.path.join(t, 'o.bin'), os.path.join(t, 'o.ips')
             subprocess.run([exe, cb, out] + args, check=True)
             subprocess.run([sys.executable, os.path.join(ROOT, 'mod', 'build.py'), cb, ips] + flags(o, v), check=True, stdout=subprocess.DEVNULL)
@@ -36,6 +36,6 @@ def main():
                 d = [x for x in range(0, len(got), 4) if abs(int.from_bytes(got[x:x+4], 'little') - int.from_bytes(want[x:x+4], 'little')) > 1]
                 if not d: continue
                 bad += 1
-                print('different after set %d: %s, %d words, first at 0x%x' % (i, args[-9], len(d), 0x100000 + d[0]))
+                print('different after set %d: %s, %d words, first at 0x%x' % (i, args[-1 - len(SETTINGS)], len(d), 0x100000 + d[0]))
     print('%d/%d option sets, applied one after the other, give the same memory as build.py' % (N - bad, N)); sys.exit(1 if bad else 0)
 if __name__ == '__main__': main()

@@ -3,14 +3,19 @@
 Code patches for the Nintendo 3DS version of *Dragon Quest XI: Sugisarishi Toki o Motomete*, built against the
 [English fan translation by World Tree Translation](https://world-tree-translation.github.io/DragonQuestXI3DSTranslation/) (v1). They run on a New 3DS with Luma3DS and in the Azahar emulator.
 
-There are two ways to use the mods:
+## Two ways to install
 
-| | What you get | What you need |
+The same mods come in two forms. They are independent: each one is complete on its own, neither needs the
+other, and you install only one of them.
+
+| | [Option 1: plugin](#option-1-plugin-with-an-in-game-menu) | [Option 2: patch from the web builder](#option-2-patch-from-the-web-builder) |
 |---|---|---|
-| [Plugin](#plugin-with-an-in-game-menu) | A `.3gx` plugin with a menu to switch features and change settings while playing | Luma3DS with its plugin loader, or Azahar |
-| [Web builder](#web-builder) | A `code.ips` with the features you select | A browser, Luma3DS or Azahar |
+| What you install | `dq11mods.3gx`, downloaded ready to use | A `code.ips` you make in your browser |
+| Choosing features | In a menu inside the game, at any time | In the web page, before downloading. To change something, make a new file |
+| What you need | Luma3DS with its plugin loader, or Azahar | Luma3DS or Azahar |
 
-This repository also holds the tools that make both (see [Building from source](#building-from-source)). It contains no game data.
+Neither needs the game's files on a computer, and nothing has to be built. If both are installed, the plugin
+notices that the game is already patched and does nothing.
 
 ## What the mods do
 
@@ -20,6 +25,8 @@ This repository also holds the tools that make both (see [Building from source](
 - **Springy nudge.** In cutscenes, battles and fixed-camera rooms the C-stick nudges the view, and it springs back when released.
 - **Skippable intro.** Hold Y to skip the opening movie of a new game.
 - **Fast battles.** Hold ZR in battle for double speed.
+- **Fast-forward elsewhere.** Hold ZR outside battles to run the game 2 times faster (3 or 4 on request):
+  walking around, menus, conversations and cutscenes. Music and pre-rendered movies keep their speed.
 
 **Stereoscopic 3D (New 3DS only, experimental)**
 
@@ -28,31 +35,113 @@ eye, so the 3D slider works.
 
 - Drawing two pictures is too much for the console in busy maps, which drop from 30 to 20 frames per second.
   Two options attempt to deal with that, with varying results:
-  - Catch-up (`--catchup`) keeps the game at normal speed when frames are slow. Without it a town at 20 fps plays at two thirds speed.
-  - Far NPCs left out (`--cull`), but only in scenes that are heavy and actually running slowly.
-    They fade out between 12 and 15 units from the camera. Holding ZL can show them all (`--zl`).
+  - Catch-up keeps the game at normal speed when frames are slow. Without it a town at 20 fps plays at two thirds speed.
+  - Far NPCs left out, but only in scenes that are heavy and actually running slowly.
+    They fade out between 12 and 15 units from the camera. Holding ZL can show them all.
 - With the slider at zero the game is drawn as usual.
 
-## Plugin with an in-game menu
+## Option 1: plugin with an in-game menu
 
-`plugin/` is the same set of patches as a 3GX plugin, made with
-[CTRPluginFramework](https://gitlab.com/thepixellizeross/ctrpluginframework). It writes the patches into the
-running game, so nothing has to be rebuilt to change an option:
+A 3GX plugin that writes the patches into the running game, so options can be changed while playing.
+
+**Installing**
+
+1. Download `dq11mods.3gx` from the [latest release](https://github.com/lucdubois/dq11-3ds-en-mods/releases/latest).
+2. Copy it to `/luma/plugins/0004000000199200/` on the SD card (Azahar: the same path inside its `sdmc` folder).
+3. Luma3DS: open the Rosalina menu (L + Down + Select by default) and turn on "Plugin Loader".
+   Azahar: turn on "Enable 3GX plugin loader" in the system settings.
+4. If you used option 2 before, remove its `code.ips`. The plugin checks the game's code before touching it, and
+   does nothing if a patch is already applied or the game is another version.
+
+**Using the menu**
 
 - Press Select in the game to open the menu. Every feature is an on/off entry and every setting a number entry,
   in three folders (Camera, Speed, Stereoscopic 3D). "Back to normal settings" resets them all.
 - A change takes effect when the menu is closed. The choices are kept in `dq11mods.cfg` next to the plugin.
 - The button combination that opens the menu can be changed in the menu's Tools > Settings.
 
-**Installing the plugin**
+## Option 2: patch from the web builder
 
-1. Copy `dq11mods.3gx` to `/luma/plugins/0004000000199200/` on the SD card (Azahar: the same path inside its
-   `sdmc` folder).
-2. Luma3DS: open the Rosalina menu (L + Down + Select by default) and turn on "Plugin Loader".
-   Azahar: turn on "Enable 3GX plugin loader" in the system settings.
-3. Remove any `code.ips` of these mods. The plugin checks the game's code before touching it, and does nothing if a patch is already applied or the game is another version.
+A `code.ips` file holding the features you chose. The emulator or Luma3DS applies it when the game starts. There is no menu
+in the game.
 
-**Building the plugin**
+**Making the patch**
+
+Open the [web builder](https://lucdubois.github.io/dq11-3ds-en-mods/), select the features you want and download
+`code.ips`. Everything happens in the page: no game data is needed and nothing is uploaded.
+
+**Installing on a New 3DS with Luma3DS**
+
+1. Copy `code.ips` to `/luma/titles/0004000000199200/code.ips` on the SD card.
+2. Hold Select while booting and turn on "Enable game patching".
+
+**Installing in Azahar**
+
+Copy `code.ips` to `load/mods/0004000000199200/exefs/code.ips` in Azahar's user folder
+(`/storage/emulated/0/Azahar` on Android).
+
+A save state brings back the code it was saved with. After installing a new `code.ips`, start the game and load a
+normal save.
+
+## What has been tested
+
+- The standard build is used on a real New 3DS and in Azahar.
+- The 3D build has been used on one New 3DS. Catch-up and the far-character rule were mostly tried in one busy
+  town; battles and cutscenes at low frame rates are untested.
+- Fast-forward outside battles was tried in Azahar only: walking covers exactly twice the ground at 2, and a
+  cutscene's camera cuts come about three times sooner at 3. Long cutscenes, shops and the console are untested.
+- Fast battles work on a real New 3DS. The automated check covers one ordinary battle only: no boss, no battle played to its end.
+- The plugin: in Azahar every option was switched on and off through the menu with the game running. On a real
+  New 3DS (Luma3DS v13.3) it loads and its menu works; the first version blocked the C-stick, ZL and ZR in the
+  game, and the fix for that has not been confirmed on the console yet.
+
+## Building from source
+
+Nobody needs this to install the mods. This repository holds the tools that make the plugin and the web
+builder's data. It contains no game data.
+
+### The patches
+
+Both the plugin and the web builder's data are made from `mod/build.py`, which needs:
+
+- Python 3
+- `clang` with ARM support (the patch code is assembled with `clang -target armv6k-none-eabi`)
+- A decrypted `.3ds` or `.cia` of the game with v1 of the World Tree Translation English patch applied
+
+The build checks the bytes it replaces and stops if they don't match, so it will not silently produce a broken
+patch for another version of the game. Only the ROM with v1 of the translation has been tried.
+
+It can also make a `code.ips` directly:
+
+```
+python3 mod/build.py <game.3ds or game.cia> code.ips [options]
+```
+
+| Options | Result |
+|---|---|
+| none | Standard build: tilt, nudge, intro skip, fast battles, fast-forward |
+| `--no-tilt` `--no-nudge` `--no-skip-intro` `--no-fast-battles` `--no-fast-forward` | Leave a feature out |
+| `--invert` | Tilt and nudge up/down swapped |
+| `--catchup` | Normal game speed when frames are slow (with or without 3D) |
+| `--stereo --both --catchup` | 3D build, recommended: both eyes always drawn, nothing left out |
+| `--cull --catchup` | 3D build that leaves out far NPCs in slow, busy scenes |
+| `--cull --catchup --zl` | The same, and holding ZL draws every NPC anyway |
+| `--stereo` | 3D build that draws one eye per frame in busy scenes (kept for reference; it flickers) |
+| add `--profile` | 3D build with frame-time bars on the bottom screen (includes `--zl`) |
+| `NAME=value` | Change a setting, for example `BATTLE_SPEED=3 FF_SPEED=3 DEPTH=0.07 CULL_DIST=18 CULL_FADE=14` |
+
+The settings are the constants at the top of `mod/build.py` (tilt range and speed, nudge strength, depth,
+distances, battle speed). `CULL_FADE` equal to `CULL_DIST` means no fade.
+
+With `--profile`, three bars show CPU time, GPU time and the whole frame, at 4 pixels per millisecond with a
+yellow line every 1/60 s.
+
+`--reproj` is a failed experiment (the right eye made from the left picture) and is kept only for reference.
+
+### The plugin
+
+`plugin/` is the same set of patches as a 3GX plugin, made with
+[CTRPluginFramework](https://gitlab.com/thepixellizeross/ctrpluginframework).
 
 It needs devkitARM with libctru, plus CTRPluginFramework's library and
 [3gxtool](https://gitlab.com/thepixellizeross/3gxtool), both built from source.
@@ -75,77 +164,7 @@ python3 plugin/test/run.py <game.3ds or game.cia>          # from the top folder
 
 `plugin/Sources/patches.inc` and `docs/data.js` are generated and committed, like the web builder's data.
 
-## Web builder
-
-Build your own code.ips file using the [Web builder](https://lucdubois.github.io/dq11-3ds-en-mods/).
-
-
-## Building from source
-
-Both the web builder's data and the plugin are made from `mod/build.py`, which needs:
-
-- Python 3
-- `clang` with ARM support (the patch code is assembled with `clang -target armv6k-none-eabi`)
-- A decrypted `.3ds` or `.cia` of the game with v1 of the World Tree Translation English patch applied
-
-The build checks the bytes it replaces and stops if they don't match, so it will not silently produce a broken
-patch for another version of the game. Only the ROM with v1 of the translation has been tried.
-
-It can also make a `code.ips` directly:
-
-```
-python3 mod/build.py <game.3ds or game.cia> code.ips [options]
-```
-
-| Options | Result |
-|---|---|
-| none | Standard build: tilt, nudge, intro skip, fast battles |
-| `--no-tilt` `--no-nudge` `--no-skip-intro` `--no-fast-battles` | Leave a feature out |
-| `--invert` | Tilt and nudge up/down swapped |
-| `--catchup` | Normal game speed when frames are slow (with or without 3D) |
-| `--cull --catchup` | 3D build, recommended |
-| `--cull --catchup --zl` | The same, and holding ZL draws every character anyway |
-| `--stereo --both` | 3D build, both eyes always drawn, nothing left out |
-| `--stereo` | 3D build that draws one eye per frame in busy scenes (kept for reference; it flickers) |
-| add `--profile` | 3D build with frame-time bars on the bottom screen (includes `--zl`) |
-| `NAME=value` | Change a setting, for example `BATTLE_SPEED=3 DEPTH=0.07 CULL_DIST=18 CULL_FADE=14` |
-
-The settings are the constants at the top of `mod/build.py` (tilt range and speed, nudge strength, depth,
-distances, battle speed). `CULL_FADE` equal to `CULL_DIST` means no fade.
-
-With `--profile`, three bars show CPU time, GPU time and the whole frame, at 4 pixels per millisecond with a
-yellow line every 1/60 s.
-
-`--reproj` is a failed experiment (the right eye made from the left picture) and is kept only for reference.
-
-## Installing code.ips
-
-The game's title ID is `0004000000199200`.
-
-**New 3DS with Luma3DS**
-
-1. Copy `code.ips` to `/luma/titles/0004000000199200/code.ips` on the SD card.
-2. Hold Select while booting and turn on "Enable game patching".
-
-**Azahar**
-
-Copy `code.ips` to `load/mods/0004000000199200/exefs/code.ips` in Azahar's user folder
-(`/storage/emulated/0/Azahar` on Android).
-
-A save state brings back the code it was saved with. After installing a new build, start the game and load a
-normal save.
-
-## What has been tested
-
-- The standard build is used on a real New 3DS and in Azahar.
-- The 3D build has been used on one New 3DS. Catch-up and the far-character rule were mostly tried in one busy
-  town; battles and cutscenes at low frame rates are untested.
-- Fast battles work on a real New 3DS. The automated check covers one ordinary battle only: no boss, no battle played to its end.
-- The plugin: in Azahar every option was switched on and off through the menu with the game running. On a real
-  New 3DS (Luma3DS v13.3) it loads and its menu works; the first version blocked the C-stick, ZL and ZR in the
-  game, and the fix for that has not been confirmed on the console yet.
-
-## Tests and tools
+### Tests and tools
 
 `mod/dev/` holds the tests and the tools used to study the game. The tests run the game's real code in the
 Unicorn CPU emulator on memory taken from Azahar save states. They check code and GPU command lists, not

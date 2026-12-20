@@ -79,6 +79,13 @@
   <section>
     <h2>Speed</h2>
     <div class="opt">
+      <label><input type="checkbox" id="ff" checked> Fast-forward outside battles</label>
+      <p class="hint">Hold ZR while walking around, in menus, in conversations and in cutscenes. Music and movies keep their normal speed.</p>
+      <div class="sub" data-for="ff">
+        <label for="FF_SPEED">Speed while ZR is held</label><select id="FF_SPEED"><option value="2">2 times</option><option value="3">3 times</option><option value="4">4 times</option></select>
+      </div>
+    </div>
+    <div class="opt">
       <label><input type="checkbox" id="catchup" checked> Keep normal game speed when frames are slow</label>
       <p class="hint">The game slows down when it can't keep 30 frames per second. With this it stays at normal speed, with less smooth motion. Recommended with 3D.</p>
     </div>
@@ -95,7 +102,7 @@
       </div>
     </div>
     <div class="opt" data-for="s3d">
-      <label><input type="checkbox" id="cull" checked> Leave out far NPCs</label>
+      <label><input type="checkbox" id="cull"> Leave out far NPCs</label>
       <p class="hint">Only in scenes that are busy and actually running slowly. It gains a few frames there.</p>
       <div class="sub" data-for="s3d cull">
         <label for="CULL_DIST">Gone beyond this distance (the hero is about 6 away)</label><input type="number" id="CULL_DIST">
@@ -167,7 +174,7 @@
       tilt: on('tilt'), nudge: on('nudge'), skipIntro: on('skipIntro'), invert: on('invert'),
       fastSpeed: on('fast') ? Number($('fastSpeed').value) : 0,
       mode: on('s3d') ? (on('cull') ? (on('zl') ? 'cullzl' : 'cull') : 'both') : 'none',
-      bars: on('s3d') && on('bars'), catchup: on('catchup'), values,
+      bars: on('s3d') && on('bars'), catchup: on('catchup'), fastForward: on('ff'), values,
     };
   }
   function command(o) {
@@ -176,8 +183,8 @@
     if (!o.fastSpeed) f.push('--no-fast-battles'); else if (o.fastSpeed !== data.defaultSpeed) f.push('BATTLE_SPEED=' + o.fastSpeed);
     if (o.invert) f.push('--invert');
     if (o.mode === 'both') f.push('--stereo', '--both'); if (o.mode === 'cull') f.push('--cull'); if (o.mode === 'cullzl') f.push('--cull', '--zl');
-    if (o.bars) f.push('--profile'); if (o.catchup) f.push('--catchup');
-    const used = { LOOK_UP: o.tilt, LOOK_DOWN: o.tilt, SPEED: o.tilt, DEADZONE: o.tilt, CS_AMOUNT: o.nudge, DEPTH: o.mode !== 'none', CULL_DIST: o.mode.startsWith('cull'), CULL_FADE: o.mode.startsWith('cull') };
+    if (o.bars) f.push('--profile'); if (o.catchup) f.push('--catchup'); if (!o.fastForward) f.push('--no-fast-forward');
+    const used = { LOOK_UP: o.tilt, LOOK_DOWN: o.tilt, SPEED: o.tilt, DEADZONE: o.tilt, CS_AMOUNT: o.nudge, DEPTH: o.mode !== 'none', CULL_DIST: o.mode.startsWith('cull'), CULL_FADE: o.mode.startsWith('cull'), FF_SPEED: o.fastForward };
     for (const [n, s] of Object.entries(data.settings)) if (used[n] && o.values[n] !== s.default) f.push(n + '=' + o.values[n]);
     return 'python3 mod/build.py <game> code.ips' + (f.length ? ' ' + f.join(' ') : '');
   }
@@ -186,7 +193,7 @@
       el.hidden = !el.dataset.for.split(' ').every((id) => $(id).checked);
     }
     const o = options();
-    const nothing = !o.tilt && !o.nudge && !o.skipIntro && !o.fastSpeed && o.mode === 'none' && !o.catchup;
+    const nothing = !o.tilt && !o.nudge && !o.skipIntro && !o.fastSpeed && o.mode === 'none' && !o.catchup && !o.fastForward;
     $('go').disabled = nothing;
     $('cmd').textContent = command(o);
     status.className = 'status';

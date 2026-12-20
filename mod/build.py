@@ -2,7 +2,7 @@
 """Builds code.ips for Dragon Quest XI (3DS, English-patched ROM): C-stick up/down camera tilt, elastic C-stick nudge in cutscenes, battles and
 fixed-camera rooms, skippable new-game prologue movie, ZR = faster battles; optionally stereoscopic 3D for a real New 3DS.
 usage: build.py <game.3ds or game.cia (decrypted), or code.bin> <out.ips> [options] [NAME=value ...]      (needs clang)
-  --no-tilt  --no-nudge  --no-skip-intro  --no-fast-battles     leave a feature out
+  --no-tilt  --no-nudge  --no-skip-intro  --no-fast-battles  --no-fast-forward     leave a feature out
   --invert                                                      tilt and nudge up/down swapped
   --stereo  --both  --cull  --catchup  --profile                the 3D build and its options (see STEREO, CULL, CATCH, PROFILE below)
   --zl                                                          with the 3D build: while ZL is held, everything is drawn (far characters, both eyes)
@@ -43,6 +43,7 @@ SPEED = 0.45                        # fraction of the left/right turn speed
 CS_AMOUNT = 0.15                    # cutscenes/battles: max nudge, as a fraction of the shot's field of view
 CS_SPRING, CS_DAMP = 0.12, 0.55     # cutscenes/battles: pull per frame, share of speed kept per frame
 BATTLE_SPEED = 2                    # battles run this many times faster while ZR is held (whole number; 1 = off)
+FF_SPEED = 2.0                      # outside battles (walking around, menus, cutscenes) the game runs this many times faster while ZR is held
 DEPTH = 0.18                        # --stereo: how far the distance shifts at full 3D slider, in half screen widths (0.10 = 20 pixels)
 SURFACE = 0.3                       # --stereo: what sits at the screen surface (where text is), as a fraction of the distance to what the camera looks at.
                                     # Nearer things pop out in front of the text; smaller = fewer do
@@ -1067,6 +1068,7 @@ STEREO_HOOKS = [(0x2d2f40, 0xeb0a40bf, 'queue'), (0x104e78, 0xe1a02001, 'present
  (0x291154, 0xeb0baf67, 'icon'), (0x172b9c, 0xeb1028d5, 'icon'), (0x1f4ac8, 0xeb0e210a, 'icon'), (0x20d870, 0xeb0dbda0, 'icon'),
  (0x33302c, 0xeb0927b1, 'icon'), (0x3330d0, 0xeb092788, 'icon'), (0x333150, 0xe12fff31, 'setz'),     # enemy '!' / '?' bubble
  (0x329cf0, 0xe12fff31, 'setz'), (0x2e8c5c, 0xe12fff11, 'setz'), (0x3247a4, 0xe12fff11, 'setz'),
+ (0x38b860, 0xe12fff31, 'setz'),                                                                     # battle: the arrow over the enemy being chosen (0x20ce5c has just projected the enemies)
  (0x3bbeb4, 0xec900a02, 'corner'), (0x3bbec4, 0xeb00de49, 'setp'), (0x3bbf38, 0xeb00de2c, 'setp'), (0x479e54, 0xebfde665, 'setp')]
 # single instructions: keep s2 (the shift) alive from 'icon' to where the icon's z is stored
 NOP = 0xe1a00000
@@ -1845,7 +1847,7 @@ def stereo(code):
     assert at['depth'] == depth_at
     if cull:
         gb = asm(CGATE[2]); assert CGATE[0] + len(gb) <= CGATE[1]; recs.append((CGATE[0], gb)); print(f'  stereo cgate: {CGATE[0]:#x}, {CGATE[1]-CGATE[0]-len(gb)} bytes spare')
-        if '--catchup' not in sys.argv: recs.append((0x5b1d40, struct.pack('<I', _b(0x5b1d40, 0x5b0430, 0)))); assert struct.unpack_from('<I', code, 0x5b1d40-BASE)[0] == 0xe92d41f0
+        if not (CATCH_ON or FF_ON): recs.append((0x5b1d40, struct.pack('<I', _b(0x5b1d40, 0x5b0430, 0)))); assert struct.unpack_from('<I', code, 0x5b1d40-BASE)[0] == 0xe92d41f0
     if rp: recs.append((0x5b1d40, struct.pack('<I', _b(0x5b1d40, 0x5b0430, 0)))); assert struct.unpack_from('<I', code, 0x5b1d40-BASE)[0] == 0xe92d41f0
     if prof:
         for a, old, new in PROFILE_SLIM:
@@ -1862,14 +1864,20 @@ def stereo(code):
 # (loading) is forgotten. --catchup; CATCH_TEST = 1: an extra step every second frame whatever the speed (to try it in an emulator).
 # Code space: the second copy of 0x5b0430 (see RP; so not together with --reproj). RAM 0x839fd8 last swap time, 0x839fdc surplus.
 CATCH_TEST = int(os.environ.get("CATCH_TEST", 0))
+# Fast-forward (in every build unless --no-fast-forward): the same extra steps while ZR is held, FF_SPEED steps per frame when walking around (game manager +0x3c = 0;
+# also menus and talking) or in a cutscene (2). Not in battles (1): those have their own (FAST). With catch-up, a frame that owes one more
+# step runs twice as many. The speed is a number in the code (k_speedup). Emulator: walking 2x exact, a cutscene's cuts 3x sooner at 3.
+CATCH_ON = '--catchup' in sys.argv
+FF_ON = '--no-fast-forward' not in sys.argv
 CATCH = (0x5b1d44, 0x5b22d8, f"""        /* in place of the call to 0x1047b0: r0 = scene list (0x7cf324), s0 = 1/30 */
-  push {{r4-r6, lr}}
+  push {{r4-r8, lr}}
   vpush {{d8}}
   mov r4, r0
   vmov.f32 s16, s0
   ldr ip, k_update
   blx ip
-  ldr r5, k_ram
+  mov r7, #1                   /* steps this frame is worth: 2 when catching up */
+""" + (f"""  ldr r5, k_ram
   ldr r0, k_swap
   ldr r0, [r0]
   ldr r1, [r5]
@@ -1880,24 +1888,52 @@ CATCH = (0x5b1d44, 0x5b22d8, f"""        /* in place of the call to 0x1047b0: r0
   cmp r0, r3
   movhi r0, #0                 /* more than 3 frames: loading, forget */
   strhi r0, [r5, #4]
-  bhi k_done
+  bhi k_ff
   {'mov r0, r2, lsr #1' if CATCH_TEST else 'sub r0, r0, r2'}
   cmp r0, r2, lsr #2
-  blt k_done                   /* on time */
+  blt k_ff                     /* on time */
   ldr r1, [r5, #4]
   add r1, r1, r0
   cmp r1, r2
   subhs r1, r1, r2
   str r1, [r5, #4]
-  blo k_done
+  movhs r7, #2
+""" if CATCH_ON else '') + """k_ff:
+""" + ("""  ldr r0, k_pad
+  ldr r0, [r0]
+  cmp r0, #0
+  ldrne r0, [r0, #0xc]         /* buttons held */
+  tst r0, #0x20000             /* ZR */
+  beq k_count
+  ldr r0, k_app
+  ldr r0, [r0]
+  ldr r0, [r0, #8]             /* game manager */
+  cmp r0, #0
+  beq k_count
+  ldrb r0, [r0, #0x3c]         /* 0 walking, 1 battle, 2 cutscene */
+  cmp r0, #0
+  cmpne r0, #2
+  bne k_count
+  vldr s0, k_speedup
+  vcvt.s32.f32 s0, s0
+  vmov r0, s0
+  cmp r0, #1
+  mulgt r1, r7, r0
+  movgt r7, r1
+""" if FF_ON else '') + f"""k_count:
+  subs r7, r7, #1
+  beq k_done
+k_more:
   ldr r0, k_app                /* one more step. Buttons count as newly pressed only in the first */
   ldr r0, [r0]
   ldr r0, [r0, #0xc]
+  cmp r0, #0                   /* not there yet before the title screen (a console crashed here after the opening video) */
+  beq k_done
   mov r1, #0
   str r1, [r0, #0x6c]
   str r1, [r0, #0x70]
   ldr r6, [r4, #4]             /* the scenes after the first (CATCH_FROM): what follows a step, then the step */
-  {'ldr r6, [r6, #4]' * 1}
+  ldr r6, [r6, #4]
 k_post:
   ldr r0, [r6]
   ldr r1, [r4]
@@ -1917,7 +1953,7 @@ k_step:
   ldr r0, [r6]
   ldr r1, [r4]
   cmp r0, r1
-  beq k_done
+  beq k_next
   ldrb r1, [r0, #0x85]
   cmp r1, #0
   vmovne.f32 s0, s16
@@ -1926,14 +1962,19 @@ k_step:
   blxne r1
   ldr r6, [r6, #4]
   b k_step
+k_next:
+  subs r7, r7, #1
+  bne k_more
 k_done:
   vpop {{d8}}
-  pop {{r4-r6, pc}}
+  pop {{r4-r8, pc}}
 k_update: .word 0x1047b0
 k_ram: .word 0x839fd8
 k_swap: .word {0x834090+0x1e8:#x}
 k_t: .word {268111856//30}
 k_app: .word 0x7be300
+k_pad: .word 0x7be370
+k_speedup: .float {FF_SPEED}
 """)
 def catchup(code):
     a, end, src = CATCH; b = asm(src); assert a + len(b) <= 0x5b2000 and '--reproj' not in sys.argv; print(f'  catch-up: {a:#x}, {end-a-len(b)} bytes spare')
@@ -1967,7 +2008,7 @@ def main():
     assert struct.unpack_from('<I', code, 0x44390c-BASE)[0] == 0xed840a43
     if 'tilt' not in off: recs.append((0x44390c, struct.pack('<I', 0xed848a43)))   # constructor: tilt = 0
     if BATTLE_SPEED > 1 and 'fast-battles' not in off: recs += fast(code)
-    if '--catchup' in sys.argv: recs += catchup(code)
+    if CATCH_ON or FF_ON: recs += catchup(code)
     if {'--stereo', '--profile', '--reproj', '--cull'} & set(sys.argv): recs += stereo(code)
     out = b'PATCH'
     for a, b in sorted(recs): out += (a-BASE).to_bytes(3, 'big') + len(b).to_bytes(2, 'big') + b

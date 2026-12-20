@@ -120,15 +120,16 @@ namespace CTRPluginFramework
         {"Timing bars", &Options::bars, "With 3D: CPU, GPU and frame time on the bottom screen, 4 pixels per millisecond."},
     };
     enum { T_TILT, T_NUDGE, T_INVERT, T_SKIP, T_CATCHUP, T_S3D, T_CULL, T_FADE, T_ZL, T_BARS, N_TOGGLES };
-    static MenuEntry *gToggle[N_TOGGLES], *gNumber[N_SETTINGS], *gFast;
+    static MenuEntry *gToggle[N_TOGGLES], *gNumber[N_SETTINGS], *gFast, *gForward;
 
     static void RefreshNames(void)
     {
         for (int i = 0; i < N_TOGGLES; i++)
             gToggle[i]->Name() = std::string(kToggles[i].label) + (gOpt.*kToggles[i].field ? ": ON" : ": off");
         for (int i = 0; i < N_SETTINGS; i++)
-            gNumber[i]->Name() = std::string(kSettings[i].name) + ": " + Utils::Format("%g", gOpt.v[i]);
+            if (gNumber[i]) gNumber[i]->Name() = std::string(kSettings[i].name) + ": " + Utils::Format("%g", gOpt.v[i]);
         gFast->Name() = gOpt.fast ? Utils::Format("Fast battles (hold ZR): %d times", gOpt.fast) : std::string("Fast battles (hold ZR): off");
+        gForward->Name() = gOpt.ff ? Utils::Format("Fast-forward elsewhere (hold ZR): %d times", (int)gOpt.v[S_FF_SPEED]) : std::string("Fast-forward elsewhere (hold ZR): off");
     }
 
     static void Changed(void)
@@ -150,6 +151,15 @@ namespace CTRPluginFramework
         int i = 0;
         while (i < N_SPEEDS && kSpeeds[i] != gOpt.fast) i++;
         gOpt.fast = i >= N_SPEEDS ? kSpeeds[0] : i + 1 < N_SPEEDS ? kSpeeds[i + 1] : 0;    // off, 2, 3, 4, off...
+        Changed();
+    }
+
+    static void OnForward(MenuEntry *entry)
+    {
+        const Setting &s = kSettings[S_FF_SPEED];
+        if (!gOpt.ff) { gOpt.ff = 1; gOpt.v[S_FF_SPEED] = s.min; }                 // off, 2, 3, 4, off...
+        else if (gOpt.v[S_FF_SPEED] + 1 <= s.max) gOpt.v[S_FF_SPEED] += 1;
+        else gOpt.ff = 0;
         Changed();
     }
 
@@ -201,6 +211,8 @@ namespace CTRPluginFramework
         MenuFolder *speed = new MenuFolder("Speed");
         gFast = new MenuEntry("Fast battles", nullptr, OnFast, "Hold ZR in battle. Press A here to change the speed or turn it off.");
         *speed += gFast;
+        gForward = new MenuEntry("Fast-forward elsewhere", nullptr, OnForward, "Hold ZR outside battles: walking around, menus, conversations and cutscenes. Music and movies keep their speed. Press A here to change the speed or turn it off.");
+        *speed += gForward;
         *speed += NewToggle(T_CATCHUP);
         *speed += NewToggle(T_SKIP);
         menu += speed;

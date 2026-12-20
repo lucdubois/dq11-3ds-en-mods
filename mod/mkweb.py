@@ -8,7 +8,7 @@ browser cannot run clang. Run it after any change to build.py, then run docs/tes
 The patch is the sum of three independent groups of records (address, bytes):
   std   camera tilt, nudge, intro skip: one set per combination, since they share one block of memory
   fast  fast battles: one set per speed (the speed is part of an instruction)
-  s3d   3D and catch-up: one set per kind of 3D build, with or without the timing bars and catch-up
+  s3d   3D, catch-up and fast-forward outside battles: one set per kind of 3D build, with or without the timing bars, catch-up, fast-forward
 Settings that are plain numbers in the code ('holes') are found by building everything twice, with the defaults and with other
 values, and matching each word that changed against the formulas in FORMULAS. docs/builder.js has the same formulas."""
 import sys, os, re, json, struct, subprocess, tempfile, itertools, hashlib
@@ -24,6 +24,7 @@ SETTINGS = {
     'DEPTH':      ('3D depth at full slider', 0.02, 0.2, 0.01, 0.07),
     'CULL_DIST':  ('Far NPCs gone beyond (units)', 6, 60, 1, 21.0),
     'CULL_FADE':  ('Far NPCs fade from (units)', 4, 60, 1, 13.0),
+    'FF_SPEED':   ('Speed outside battles while ZR is held', 2, 4, 1, 3.0),
 }
 SPEEDS = (2, 3, 4)
 f32 = lambda x: struct.unpack('<I', struct.pack('<f', x))[0]
@@ -37,6 +38,7 @@ FORMULAS = {    # the same as in docs/builder.js. v = the settings, plus INV (1,
     'depth': lambda v: v['DEPTH'],
     'lim':   lambda v: v['CULL_DIST'] ** 2,
     'fade':  lambda v: v['CULL_FADE'] ** 2,
+    'ff':    lambda v: v['FF_SPEED'],
     'k':     lambda v: 255.0 / (v['CULL_DIST'] ** 2 - v['CULL_FADE'] ** 2) if v['CULL_FADE'] < v['CULL_DIST'] else 0.0,
 }
 def code_of(path):
@@ -58,13 +60,13 @@ def build(code_file, flags, values=None):
     while i < len(b) - 3:
         a = int.from_bytes(b[i:i+3], 'big') + 0x100000; n = int.from_bytes(b[i+3:i+5], 'big'); assert a not in r; r[a] = b[i+5:i+5+n]; i += 5 + n
     return r
-NO_STD = ['--no-tilt', '--no-nudge', '--no-skip-intro']; NO_FAST = ['--no-fast-battles']
-def std_flags(key): return [f for f, on in zip(NO_STD, key) if on == '0'] + NO_FAST
+NO_STD = ['--no-tilt', '--no-nudge', '--no-skip-intro']; NO_FAST = ['--no-fast-battles']; NO_FF = ['--no-fast-forward']
+def std_flags(key): return [f for f, on in zip(NO_STD, key) if on == '0'] + NO_FAST + NO_FF
 def s3d_flags(key):
-    kind, bars, catch = key.split(',')
-    return {'none': [], 'alt': ['--stereo'], 'both': ['--stereo', '--both'], 'cull': ['--cull'], 'cullzl': ['--cull', '--zl']}[kind] + ['--profile'] * (bars == '1') + ['--catchup'] * (catch == '1') + NO_STD + NO_FAST
+    kind, bars, catch, ff = key.split(',')
+    return {'none': [], 'alt': ['--stereo'], 'both': ['--stereo', '--both'], 'cull': ['--cull'], 'cullzl': ['--cull', '--zl']}[kind] + ['--profile'] * (bars == '1') + ['--catchup'] * (catch == '1') + ['--no-fast-forward'] * (ff == '0') + NO_STD + NO_FAST
 STD_KEYS = [''.join(k) for k in itertools.product('01', repeat=3)]
-S3D_KEYS = ['none,0,0', 'none,0,1'] + ['%s,%d,%d' % (k, b, c) for k in ('alt', 'both', 'cull', 'cullzl') for b in (0, 1) for c in (0, 1)]
+S3D_KEYS = ['%s,%d,%d,%d' % (k, b, c, f) for k in ('none', 'alt', 'both', 'cull', 'cullzl') for b in ((0,) if k == 'none' else (0, 1)) for c in (0, 1) for f in (0, 1)]
 def main():
     code = code_of(sys.argv[1])
     with tempfile.NamedTemporaryFile(suffix='.bin') as cf:
@@ -76,7 +78,7 @@ def main():
         assert len(set(vals.values())) == len(vals) and all(a != b for a, b in vals.values()), 'two formulas cannot be told apart: change the other values'
         jobs = {('std', k): std_flags(k) for k in STD_KEYS}
         jobs.update({('s3d', k): s3d_flags(k) for k in S3D_KEYS})
-        jobs.update({('fast', str(n)): NO_STD + ['BATTLE_SPEED=%d' % n] for n in SPEEDS})
+        jobs.update({('fast', str(n)): NO_STD + NO_FF + ['BATTLE_SPEED=%d' % n] for n in SPEEDS})
         with ThreadPoolExecutor(8) as ex:
             A = {k: ex.submit(build, cf.name, f) for k, f in jobs.items()}
             B = {k: ex.submit(build, cf.name, f, other) for k, f in jobs.items()}

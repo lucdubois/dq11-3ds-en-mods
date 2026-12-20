@@ -4,14 +4,15 @@
 #include "patches.inc"
 
     static const u32 kMagic = 0x31315144;       // "DQ11", then the version of this structure
-    static const u32 kVersion = 1;
+    static const u32 kVersion = 2;
 
     struct Options
     {
         u32 magic, version;
         u8 tilt, nudge, skipIntro, invert;
         u8 fast;                                // 0 = off, else the speed while ZR is held
-        u8 catchup, s3d, cull, fade, zl, bars, pad;
+        u8 catchup, s3d, cull, fade, zl, bars;
+        u8 ff;                                  // fast-forward outside battles while ZR is held, at v[S_FF_SPEED]
         float v[N_SETTINGS];
     };
 
@@ -27,7 +28,8 @@
         o.magic = kMagic; o.version = kVersion;
         o.tilt = o.nudge = o.skipIntro = 1;
         o.fast = DEFAULT_SPEED;
-        o.catchup = o.s3d = o.cull = o.fade = o.zl = 1;
+        o.catchup = o.s3d = o.fade = o.zl = 1;      // far NPCs are all drawn unless chosen otherwise
+        o.ff = 1;
         for (int i = 0; i < N_SETTINGS; i++) o.v[i] = kSettings[i].def;
     }
 
@@ -45,6 +47,7 @@
         case F_EX:    return v[S_CS_AMOUNT];
         case F_EY:    return (float)(inv * v[S_CS_AMOUNT]);
         case F_DEPTH: return v[S_DEPTH];
+        case F_FF:    return v[S_FF_SPEED];
         case F_LIM:   return (float)(dist * dist);
         case F_FADE:  return (float)(fade * fade);
         case F_K:     return fade < dist ? (float)(255.0 / (dist * dist - fade * fade)) : 0.0f;
@@ -84,7 +87,7 @@
     static int S3dPiece(const Options &o)
     {
         int kind = !o.s3d ? K_NONE : !o.cull ? K_BOTH : o.zl ? K_CULLZL : K_CULL;
-        return kS3d[kind][o.s3d && o.bars][o.catchup ? 1 : 0];
+        return kS3d[kind][o.s3d && o.bars][o.catchup ? 1 : 0][o.ff ? 1 : 0];
     }
 
     static void PutAllIn(const Options &o)      // takes out what was there, puts in what the options ask for

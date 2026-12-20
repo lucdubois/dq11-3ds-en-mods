@@ -1,5 +1,5 @@
 // Test on a computer of the part of the plugin that writes the patches (Sources/patch.hpp): see test/run.py.
-// usage: host <code.bin> <out.bin> <options>...   options = 11 digits (tilt nudge skip invert fast catchup s3d cull fade zl bars)
+// usage: host <code.bin> <out.bin> <options>...   options = 12 digits (tilt nudge skip invert fast catchup s3d cull fade zl bars fast-forward)
 //        then 8 numbers; every set is applied in turn to the same memory, as the plugin does when options change.
 #include <cstdio>
 #include <cstdlib>
@@ -15,12 +15,12 @@ int main(int argc, char **argv)
     fseek(f, 0, SEEK_END); gMem.resize(ftell(f)); fseek(f, 0, SEEK_SET);
     if (fread(gMem.data(), 1, gMem.size(), f) != gMem.size()) return 1;
     fclose(f);
-    for (int a = 3; a + 8 < argc; a += 9)
+    for (int a = 3; a + N_SETTINGS < argc; a += 1 + N_SETTINGS)
     {
         Options o; SetDefaults(o);
         const char *d = argv[a];
-        u8 *fld[] = {&o.tilt, &o.nudge, &o.skipIntro, &o.invert, &o.fast, &o.catchup, &o.s3d, &o.cull, &o.fade, &o.zl, &o.bars};
-        for (int i = 0; i < 11; i++) *fld[i] = d[i] - '0';
+        u8 *fld[] = {&o.tilt, &o.nudge, &o.skipIntro, &o.invert, &o.fast, &o.catchup, &o.s3d, &o.cull, &o.fade, &o.zl, &o.bars, &o.ff};
+        for (int i = 0; i < 12; i++) *fld[i] = d[i] - '0';
         for (int i = 0; i < N_SETTINGS; i++) o.v[i] = (float)atof(argv[a + 1 + i]);
         PutAllIn(o);
     }
