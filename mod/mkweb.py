@@ -65,6 +65,7 @@ def std_flags(key): return [f for f, on in zip(NO_STD, key) if on == '0'] + NO_F
 def s3d_flags(key):
     kind, bars, catch, ff = key.split(',')
     return {'none': [], 'alt': ['--stereo'], 'both': ['--stereo', '--both'], 'cull': ['--cull'], 'cullzl': ['--cull', '--zl']}[kind] + ['--profile'] * (bars == '1') + ['--catchup'] * (catch == '1') + ['--no-fast-forward'] * (ff == '0') + NO_STD + NO_FAST
+ALWAYS = 0x5b1d40
 STD_KEYS = [''.join(k) for k in itertools.product('01', repeat=3)]
 S3D_KEYS = ['%s,%d,%d,%d' % (k, b, c, f) for k in ('none', 'alt', 'both', 'cull', 'cullzl') for b in ((0,) if k == 'none' else (0, 1)) for c in (0, 1) for f in (0, 1)]
 def main():
@@ -82,11 +83,13 @@ def main():
         with ThreadPoolExecutor(8) as ex:
             A = {k: ex.submit(build, cf.name, f) for k, f in jobs.items()}
             B = {k: ex.submit(build, cf.name, f, other) for k, f in jobs.items()}
-        mods = {'std': {}, 's3d': {}, 'fast': {'0': []}}; holes = 0
+        mods = {'std': {}, 's3d': {}, 'fast': {'0': []}}; holes = 0; always = None
         for (m, k) in jobs:
             a, b = A[(m, k)].result(), B[(m, k)].result(); assert [(x, len(a[x])) for x in a] == [(x, len(b[x])) for x in b], (m, k)
             recs = []
             for addr in sorted(a):
+                if addr == ALWAYS:       # in every build, whatever the options: kept once, apart from the three groups
+                    assert a[addr] == b[addr] and always in (None, a[addr]); always = a[addr]; continue
                 x, y = a[addr], b[addr]; hs = []
                 if x != y:
                     assert len(x) % 4 == 0, hex(addr)
@@ -99,7 +102,7 @@ def main():
             mods[m][k] = recs
     data = {'base': 0x100000, 'codeSize': len(code), 'codeSha1': hashlib.sha1(code).hexdigest(), 'speeds': list(SPEEDS),
             'settings': {n: {'label': s[0], 'min': s[1], 'max': s[2], 'step': s[3], 'default': default[n]} for n, s in SETTINGS.items()},
-            'defaultSpeed': int(re.search(r'^BATTLE_SPEED = (\d+)', text, re.M).group(1)), 'modules': mods}
+            'defaultSpeed': int(re.search(r'^BATTLE_SPEED = (\d+)', text, re.M).group(1)), 'always': [[ALWAYS, always.hex()]], 'modules': mods}
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     open(OUT, 'w').write('// made by mod/mkweb.py\nvar DQ11_DATA = ' + json.dumps(data, separators=(',', ':')) + ';\n')   # a script, not .json: the page then also works opened from disk
     print('wrote', os.path.normpath(OUT), os.path.getsize(OUT), 'bytes;', len(jobs), 'pieces,', holes, 'numbers that follow the settings')

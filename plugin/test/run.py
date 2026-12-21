@@ -31,7 +31,7 @@ def main():
             want = bytearray(code); b = open(ips, 'rb').read(); p = 5
             while p < len(b) - 3:
                 a = int.from_bytes(b[p:p+3], 'big'); n = int.from_bytes(b[p+3:p+5], 'big'); want[a:a+n] = b[p+5:p+5+n]; p += 5 + n
-            got = open(out, 'rb').read()
+            got = bytearray(open(out, 'rb').read()); got[0x4b1d40:0x4b1d44] = want[0x4b1d40:0x4b1d44]; got = bytes(got)   # the plugin writes this one itself (InstallFrameHook)
             if got != bytes(want):      # a number may differ in its last bit: the plugin keeps the settings as 32-bit numbers
                 d = [x for x in range(0, len(got), 4) if abs(int.from_bytes(got[x:x+4], 'little') - int.from_bytes(want[x:x+4], 'little')) > 1]
                 if not d: continue

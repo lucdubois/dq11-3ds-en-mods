@@ -95,7 +95,7 @@ namespace CTRPluginFramework
         if ((u32)Process::GetTitleID() != 0x00199200) return;
         Process::ProtectMemory(0x100000, 0x1000);       // makes the whole game writable
         for (u32 i = 0; i < sizeof(kCheck) / sizeof(kCheck[0]); i++)
-            if (Crc32((const u8 *)kCheck[i][0], 0x1000) != kCheck[i][1]) return;
+            if (Crc32((const u8 *)kCheck[i][0], kCheck[i][1]) != kCheck[i][2]) return;
         gGameOk = true;
         LoadOptions();
         InstallFrameHook();

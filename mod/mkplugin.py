@@ -9,6 +9,7 @@ import sys, os, re, json, zlib
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from mkweb import code_of, FORMULAS, SETTINGS
 DATA = os.path.join(HERE, '..', 'docs', 'data.js'); OUT = os.path.join(HERE, '..', 'plugin', 'Sources', 'patches.inc')
+LUMA = (0x72403c, 0x724180)
 EXTRA = (0x1021e8, 0x5b0430, 0x5b1d40, 0x5b22cc)     # what the plugin's own hook reads or writes (InstallFrameHook in main.cpp)
 KINDS = ('none', 'alt', 'both', 'cull', 'cullzl')
 def main():
@@ -32,11 +33,15 @@ def main():
     s3d = [piece('s3d', '%s,%d,%d,%d' % (k, b if k != 'none' else 0, c, f)) for k in KINDS for b in (0, 1) for c in (0, 1) for f in (0, 1)]
     flat = []; start = []
     pages = sorted({x & ~0xfff for r in recs for x in (r[0], r[0] + r[2] - 1)} | {x & ~0xfff for x in EXTRA})
+    # checked ranges: whole pages, except where Luma3DS puts its file loader when the game has a 'romfs' folder (see CAVE in build.py)
+    assert not any(r[0] < LUMA[1] and r[0] + r[2] > LUMA[0] for r in recs), 'a patch writes where Luma puts its file loader'
+    ranges = []
+    for p in pages: ranges += [(p, LUMA[0] - p), (LUMA[1], p + 0x1000 - LUMA[1])] if p <= LUMA[0] < p + 0x1000 else [(p, 0x1000)]
     for n, ids in lists: start.append((len(flat), n)); flat.extend(ids)
     o = ['// made by mod/mkplugin.py from docs/data.js. Do not edit.',
-         '// every 4 KB page of the game that a patch touches, with the checksum it must have before (the framework changes a few',
+         '// every part of the game that a patch touches (4 KB pages; start, length), with the checksum it must have before (the framework changes a few',
          '// instructions elsewhere in the game for itself, so the whole code cannot be checked)',
-         'static const u32 kCheck[][2] = {' + ' '.join('{0x%x,0x%08xu},' % (p, zlib.crc32(code[p-0x100000:p-0x100000+0x1000])) for p in pages) + '};',
+         'static const u32 kCheck[][3] = {' + ' '.join('{0x%x,0x%x,0x%08xu},' % (p, n, zlib.crc32(code[p-0x100000:p-0x100000+n])) for p, n in ranges) + '};',
          '#define N_SPEEDS %d' % len(d['speeds']), 'static const int kSpeeds[] = {%s};' % ', '.join(map(str, d['speeds'])),
          '#define DEFAULT_SPEED %d' % d['defaultSpeed'],
          'enum { %s, N_SETTINGS };' % ', '.join('S_' + n for n in d['settings']),

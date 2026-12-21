@@ -35,6 +35,7 @@
     for (const n in data.settings) values[n] = (o.values && o.values[n] !== undefined) ? Number(o.values[n]) : data.settings[n].default;
     const keys = pieceKeys(o);
     const recs = new Map();
+    for (const [addr, hex] of data.always || []) recs.set(addr, unhex(hex));   // in every patch, whatever the options
     for (const m of ['std', 'fast', 's3d']) {
       const piece = data.modules[m][keys[m]];
       if (!piece) throw new Error('no such piece: ' + m + ' ' + keys[m]);

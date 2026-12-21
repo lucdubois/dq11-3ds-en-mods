@@ -58,7 +58,10 @@ ALT_MIN = 3                         # --stereo: no slide below this many pixels:
 ALT_MAX = 24.0                      # --stereo: no slide beyond this many pixels (a cut)
 CUT_DIST = 4.0                      # --stereo: assumed look-at distance in cutscenes (their actors stand around 3.5)
 _settings(globals())
-BASE, CAVE = 0x100000, 0x724040
+# The game's code ends at 0x72403c. When the game has a 'romfs' folder on the SD card (another mod's files), Luma3DS puts its own
+# file loader there (0x11c bytes), over whatever a code.ips wrote. So our block starts after it, and 'input', which no longer fits
+# before the translation's code (0x7243c0), goes after the catch-up code in the second copy of 0x5b0430 (see CATCH).
+BASE, CAVE, INPUT_AT, COPY_END = 0x100000, 0x724180, 0x5b1ecc, 0x5b2000
 inv = -1.0 if '--invert' in sys.argv else 1.0
 F = lambda x: '.word 0x%08x' % struct.unpack('<I', struct.pack('<f', x))[0]
 # camera object: +0x100 pitch, +0x108 target pitch, +0x10c (unused by game) = our tilt, +0x11c target yaw, +0x170 mode: 0 fixed pitch, 1/2 pitch follows a path
@@ -1847,8 +1850,6 @@ def stereo(code):
     assert at['depth'] == depth_at
     if cull:
         gb = asm(CGATE[2]); assert CGATE[0] + len(gb) <= CGATE[1]; recs.append((CGATE[0], gb)); print(f'  stereo cgate: {CGATE[0]:#x}, {CGATE[1]-CGATE[0]-len(gb)} bytes spare')
-        if not (CATCH_ON or FF_ON): recs.append((0x5b1d40, struct.pack('<I', _b(0x5b1d40, 0x5b0430, 0)))); assert struct.unpack_from('<I', code, 0x5b1d40-BASE)[0] == 0xe92d41f0
-    if rp: recs.append((0x5b1d40, struct.pack('<I', _b(0x5b1d40, 0x5b0430, 0)))); assert struct.unpack_from('<I', code, 0x5b1d40-BASE)[0] == 0xe92d41f0
     if prof:
         for a, old, new in PROFILE_SLIM:
             assert struct.unpack_from('<I', code, a-BASE)[0] == old, hex(a)
@@ -1977,9 +1978,9 @@ k_pad: .word 0x7be370
 k_speedup: .float {FF_SPEED}
 """)
 def catchup(code):
-    a, end, src = CATCH; b = asm(src); assert a + len(b) <= 0x5b2000 and '--reproj' not in sys.argv; print(f'  catch-up: {a:#x}, {end-a-len(b)} bytes spare')
+    a, end, src = CATCH; b = asm(src); assert a + len(b) <= INPUT_AT and '--reproj' not in sys.argv; print(f'  catch-up: {a:#x}, {end-a-len(b)} bytes spare')
     assert struct.unpack_from('<I', code, 0x1021e0-BASE)[0] == 0xeb000972 and struct.unpack_from('<I', code, 0x5b1d40-BASE)[0] == 0xe92d41f0
-    return [(a, b), (0x5b1d40, struct.pack('<I', _b(0x5b1d40, 0x5b0430, 0))), (0x1021e0, struct.pack('<I', _b(0x1021e0, a, 1)))]
+    return [(a, b), (0x1021e0, struct.pack('<I', _b(0x1021e0, a, 1)))]
 def fast(code):
     a, end, src = FAST; b = asm(src); assert a + len(b) <= end; print(f'  fast battles: {a:#x}, {end-a-len(b)} bytes spare')
     assert struct.unpack_from('<2I', code, 0x1023a8-BASE) == (0xe5c04000, 0xe59f9424) and struct.unpack_from('<I', code, 0x19f8e8-BASE)[0] == 0xebfffadb
@@ -1995,11 +1996,15 @@ def main():
         f.seek(game+0x2c00+0x200)
     code = f.read(0x6c3000)
     recs, at, pos = [], {}, CAVE
+    assert struct.unpack_from('<I', code, 0x5b1d40-BASE)[0] == 0xe92d41f0
+    recs.append((0x5b1d40, struct.pack('<I', 0xea000000 | ((0x5b0430-0x5b1d40-8) >> 2) & 0xffffff)))   # in every build: the second copy of 0x5b0430 goes to the first, which frees its body
     off = {f for f in ('tilt', 'nudge', 'skip-intro', 'fast-battles') if '--no-' + f in sys.argv}
     part = lambda n: 'nudge' if n == 'elastic' else 'skip-intro' if n == 'skipintro' else 'tilt'
     for n, s in SRC.items():
         if part(n) in off: continue
-        b = asm(s); at[n] = pos; recs.append((pos, b)); pos += len(b)
+        b = asm(s)
+        if n == 'input': assert INPUT_AT + len(b) <= COPY_END and '--reproj' not in sys.argv; at[n] = INPUT_AT; recs.append((INPUT_AT, b)); continue
+        at[n] = pos; recs.append((pos, b)); pos += len(b)
     assert pos <= 0x7243c0
     assert not any(code[CAVE-BASE:pos-BASE]), 'code cave not empty - different game version?'
     for a, old, n in HOOKS:
