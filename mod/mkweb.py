@@ -5,9 +5,11 @@ browser cannot run clang. Run it after any change to build.py, then run docs/tes
     python3 mod/mkweb.py <game.3ds, game.cia or code.bin>
     node docs/test.mjs   <game.3ds, game.cia or code.bin>
 
-The patch is the sum of three independent groups of records (address, bytes):
+The patch is the sum of five independent groups of records (address, bytes):
   std   camera tilt, nudge, intro skip: one set per combination, since they share one block of memory
   fast  fast battles: one set per speed (the speed is part of an instruction)
+  orbit battle camera (C-stick turns, circle pad zooms): on or off
+  toggle  ZR switches the speed-up on and off instead of being held: on or off
   s3d   3D, catch-up and fast-forward outside battles: one set per kind of 3D build, with or without the timing bars, catch-up, fast-forward
 Settings that are plain numbers in the code ('holes') are found by building everything twice, with the defaults and with other
 values, and matching each word that changed against the formulas in FORMULAS. docs/builder.js has the same formulas."""
@@ -21,6 +23,8 @@ SETTINGS = {
     'SPEED':      ('Tilt speed (share of the turn speed)', 0.1, 1.5, 0.05, 0.65),
     'DEADZONE':   ('C-stick dead zone for tilting', 0.05, 0.8, 0.05, 0.2),
     'CS_AMOUNT':  ('Nudge strength (share of the view)', 0.02, 0.4, 0.01, 0.22),
+    'ORBIT_SPEED': ('Battle camera speed (degrees per second)', 20, 300, 10, 130.0),
+    'ORBIT_ZOOM': ('Battle zoom strength (share of the view)', 0.05, 0.6, 0.05, 0.25),
     'DEPTH':      ('3D depth at full slider', 0.02, 0.2, 0.01, 0.07),
     'CULL_DIST':  ('Far NPCs gone beyond (units)', 6, 60, 1, 21.0),
     'CULL_FADE':  ('Far NPCs fade from (units)', 4, 60, 1, 13.0),
@@ -35,6 +39,9 @@ FORMULAS = {    # the same as in docs/builder.js. v = the settings, plus INV (1,
     'down':  lambda v: -v['LOOK_DOWN'],
     'ex':    lambda v: v['CS_AMOUNT'],
     'ey':    lambda v: v['INV'] * v['CS_AMOUNT'],
+    'orbx':  lambda v: -v['ORBIT_SPEED'] * 65536 / 360 / 30,
+    'orby':  lambda v: -v['INV'] * 0.6 * v['ORBIT_SPEED'] * 65536 / 360 / 30,
+    'zoom':  lambda v: -v['ORBIT_ZOOM'] / 262144,
     'depth': lambda v: v['DEPTH'],
     'lim':   lambda v: v['CULL_DIST'] ** 2,
     'fade':  lambda v: v['CULL_FADE'] ** 2,
@@ -80,15 +87,17 @@ def main():
         jobs = {('std', k): std_flags(k) for k in STD_KEYS}
         jobs.update({('s3d', k): s3d_flags(k) for k in S3D_KEYS})
         jobs.update({('fast', str(n)): NO_STD + NO_FF + ['BATTLE_SPEED=%d' % n] for n in SPEEDS})
+        jobs[('orbit', '1')] = NO_STD + NO_FF + NO_FAST + ['--orbit']
+        jobs[('toggle', '1')] = NO_STD + NO_FF + NO_FAST + ['--zr-toggle']
         with ThreadPoolExecutor(8) as ex:
             A = {k: ex.submit(build, cf.name, f) for k, f in jobs.items()}
             B = {k: ex.submit(build, cf.name, f, other) for k, f in jobs.items()}
-        mods = {'std': {}, 's3d': {}, 'fast': {'0': []}}; holes = 0; always = None
+        mods = {'std': {}, 's3d': {}, 'fast': {'0': []}, 'orbit': {'0': []}, 'toggle': {'0': []}}; holes = 0; always = None
         for (m, k) in jobs:
             a, b = A[(m, k)].result(), B[(m, k)].result(); assert [(x, len(a[x])) for x in a] == [(x, len(b[x])) for x in b], (m, k)
             recs = []
             for addr in sorted(a):
-                if addr == ALWAYS:       # in every build, whatever the options: kept once, apart from the three groups
+                if addr == ALWAYS:       # in every build, whatever the options: kept once, apart from the groups
                     assert a[addr] == b[addr] and always in (None, a[addr]); always = a[addr]; continue
                 x, y = a[addr], b[addr]; hs = []
                 if x != y:

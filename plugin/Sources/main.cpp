@@ -4,6 +4,8 @@
 #include <3ds.h>
 #include "csvc.h"
 #include <CTRPluginFramework.hpp>
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -21,13 +23,19 @@ namespace CTRPluginFramework
     static volatile bool gPending = false;      // options changed: the game applies them at its next frame
     static bool gGameOk = false;
 
+#include "areas.hpp"
+
     static void Apply(void)     // only between two frames of the game, or before it starts
     {
         static int last = -1;
         int s3d = S3dPiece(gOpt);
         if (s3d != last) memset((void *)0x839fc8, 0, 0x18);     // the 3D and catch-up code's own memory, as at game start
         last = s3d;
+        static int lastToggle = -1;
+        if (gOpt.zr != lastToggle) *(u8 *)0x839fc6 = 0;   // the ZR switch's own byte: starts off
+        lastToggle = gOpt.zr;
         PutAllIn(gOpt);
+        if (gOpt.s3d && gOpt.areas) AreasPatch();
         svcFlushEntireDataCache();
         svcInvalidateEntireInstructionCache();
     }
@@ -109,18 +117,20 @@ namespace CTRPluginFramework
     static const Toggle kToggles[] =
     {
         {"Camera tilt", &Options::tilt, "The C-stick also moves the camera up and down."},
-        {"Springy nudge", &Options::nudge, "Where the camera is fixed (cutscenes, battles, some rooms), the C-stick nudges the view and it springs back."},
-        {"Invert up and down", &Options::invert, "For the tilt and the nudge."},
+        {"Springy nudge", &Options::nudge, "Where the camera is fixed (cutscenes, some rooms, battles if the battle camera is off), the C-stick nudges the view and it springs back."},
+        {"Invert up and down", &Options::invert, "For the tilt, the nudge and the battle camera."},
+        {"Battle camera", &Options::orbit, "In battle the C-stick turns the camera around the enemies, and the circle pad up and down zooms in and out on a spring. Battle menus are then used with the d-pad only."},
         {"Skippable intro", &Options::skipIntro, "Hold Y to skip the opening movie of a new game."},
-        {"Keep game speed when slow", &Options::catchup, "The game slows down when it cannot keep 30 frames per second. With this it stays at normal speed, with less smooth motion."},
+        {"Maintain game speed on slowdowns", &Options::catchup, "The game slows down when it cannot keep 30 frames per second. With this it stays at normal speed, with less smooth motion."},
         {"3D slider works", &Options::s3d, "New 3DS only. Draws a second picture for the right eye. Busy towns drop to 20 frames per second."},
+        {"Draw only the map in view", &Options::areas, "With 3D: skips the parts of the map outside the picture, so busy towns run faster. Looks the same. Takes a few seconds to start working in a new place."},
         {"Leave out far NPCs", &Options::cull, "With 3D, only in scenes that are busy and actually running slowly."},
         {"Fade far NPCs", &Options::fade, "Instead of popping in and out."},
         {"ZL shows every NPC", &Options::zl, "Hold ZL to temporarily show every NPC."},
         {"Timing bars", &Options::bars, "With 3D: CPU, GPU and frame time on the bottom screen, 4 pixels per millisecond."},
     };
-    enum { T_TILT, T_NUDGE, T_INVERT, T_SKIP, T_CATCHUP, T_S3D, T_CULL, T_FADE, T_ZL, T_BARS, N_TOGGLES };
-    static MenuEntry *gToggle[N_TOGGLES], *gNumber[N_SETTINGS], *gFast, *gForward;
+    enum { T_TILT, T_NUDGE, T_INVERT, T_ORBIT, T_SKIP, T_CATCHUP, T_S3D, T_AREAS, T_CULL, T_FADE, T_ZL, T_BARS, N_TOGGLES };
+    static MenuEntry *gToggle[N_TOGGLES], *gNumber[N_SETTINGS], *gFast, *gForward, *gZr;
 
     static void RefreshNames(void)
     {
@@ -128,8 +138,10 @@ namespace CTRPluginFramework
             gToggle[i]->Name() = std::string(kToggles[i].label) + (gOpt.*kToggles[i].field ? ": ON" : ": off");
         for (int i = 0; i < N_SETTINGS; i++)
             if (gNumber[i]) gNumber[i]->Name() = std::string(kSettings[i].name) + ": " + Utils::Format("%g", gOpt.v[i]);
-        gFast->Name() = gOpt.fast ? Utils::Format("Fast battles (hold ZR): %d times", gOpt.fast) : std::string("Fast battles (hold ZR): off");
-        gForward->Name() = gOpt.ff ? Utils::Format("Fast-forward elsewhere (hold ZR): %d times", (int)gOpt.v[S_FF_SPEED]) : std::string("Fast-forward elsewhere (hold ZR): off");
+        static const char *const kZr[] = {"hold", "toggle", "off"};
+        gZr->Name() = std::string("Fast forward (ZR): ") + kZr[gOpt.zr <= ZR_OFF ? gOpt.zr : 0];
+        gFast->Name() = "Fast-forward in battles: " + (gOpt.fast ? Utils::Format("%dx", gOpt.fast) : std::string("off"));
+        gForward->Name() = "Fast-forward elsewhere: " + (gOpt.ff ? Utils::Format("%dx", (int)gOpt.v[S_FF_SPEED]) : std::string("off"));
     }
 
     static void Changed(void)
@@ -151,6 +163,12 @@ namespace CTRPluginFramework
         int i = 0;
         while (i < N_SPEEDS && kSpeeds[i] != gOpt.fast) i++;
         gOpt.fast = i >= N_SPEEDS ? kSpeeds[0] : i + 1 < N_SPEEDS ? kSpeeds[i + 1] : 0;    // off, 2, 3, 4, off...
+        Changed();
+    }
+
+    static void OnZr(MenuEntry *entry)
+    {
+        gOpt.zr = gOpt.zr == ZR_OFF ? ZR_HOLD : gOpt.zr == ZR_HOLD ? ZR_TOGGLE : ZR_OFF;     // off, hold, toggle, off...
         Changed();
     }
 
@@ -205,13 +223,18 @@ namespace CTRPluginFramework
         *camera += NewNumber(S_DEADZONE);
         *camera += NewToggle(T_NUDGE);
         *camera += NewNumber(S_CS_AMOUNT);
+        *camera += NewToggle(T_ORBIT);
+        *camera += NewNumber(S_ORBIT_SPEED);
+        *camera += NewNumber(S_ORBIT_ZOOM);
         *camera += NewToggle(T_INVERT);
         menu += camera;
 
         MenuFolder *speed = new MenuFolder("Speed");
-        gFast = new MenuEntry("Fast battles", nullptr, OnFast, "Hold ZR in battle. Press A here to change the speed or turn it off.");
+        gZr = new MenuEntry("Fast forward (ZR)", nullptr, OnZr, "How ZR speeds the game up. hold: while ZR is held. toggle: one press turns it on, the next press turns it off. off: ZR does nothing. Press A here to change.");
+        *speed += gZr;
+        gFast = new MenuEntry("Fast-forward in battles", nullptr, OnFast, "Speed in battle. Press A here to change the speed or turn it off.");
         *speed += gFast;
-        gForward = new MenuEntry("Fast-forward elsewhere", nullptr, OnForward, "Hold ZR outside battles: walking around, menus, conversations and cutscenes. Music and movies keep their speed. Press A here to change the speed or turn it off.");
+        gForward = new MenuEntry("Fast-forward elsewhere", nullptr, OnForward, "Speed outside battles: walking around, menus, conversations and cutscenes. Music and movies keep their speed. Press A here to change the speed or turn it off.");
         *speed += gForward;
         *speed += NewToggle(T_CATCHUP);
         *speed += NewToggle(T_SKIP);
@@ -220,6 +243,7 @@ namespace CTRPluginFramework
         MenuFolder *s3d = new MenuFolder("Stereoscopic 3D", "New 3DS only.");
         *s3d += NewToggle(T_S3D);
         *s3d += NewNumber(S_DEPTH);
+        *s3d += NewToggle(T_AREAS);
         *s3d += NewToggle(T_CULL);
         *s3d += NewNumber(S_CULL_DIST);
         *s3d += NewToggle(T_FADE);
@@ -241,6 +265,7 @@ namespace CTRPluginFramework
         if (gGameOk)
         {
             InitMenu(*menu);
+            *menu += AreasBuild;
             OSD::Notify("DQ11 mods on. Select: menu");
         }
         else

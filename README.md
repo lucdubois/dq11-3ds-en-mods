@@ -5,8 +5,8 @@ Code patches for the Nintendo 3DS version of *Dragon Quest XI: Sugisarishi Toki 
 
 ## Two ways to install
 
-The same mods come in two forms. They are independent: each one is complete on its own, neither needs the
-other, and you install only one of them.
+The mods come in two forms. They are independent: neither needs the other, and you install only one of them.
+Both have the same features, except that drawing only the map in view (for smoother 3D) is in the plugin only.
 
 | | [Option 1: plugin](#option-1-plugin-with-an-in-game-menu) | [Option 2: patch from the web builder](#option-2-patch-from-the-web-builder) |
 |---|---|---|
@@ -24,9 +24,17 @@ notices that the game is already patched and does nothing.
 - **Camera tilt.** The C-stick moves the camera up and down as well as left and right.
 - **Springy nudge.** In cutscenes, battles and fixed-camera rooms the C-stick nudges the view, and it springs back when released.
 - **Skippable intro.** Hold Y to skip the opening movie of a new game.
-- **Fast battles.** Hold ZR in battle for double speed.
-- **Fast-forward elsewhere.** Hold ZR outside battles to run the game 2 times faster (3 or 4 on request):
+- **Fast-forward in battles.** Hold ZR in battle for double speed (3x or 4x on request).
+- **Fast-forward elsewhere.** Hold ZR outside battles to run the game 2x faster (3x or 4x on request):
   walking around, menus, conversations and cutscenes. Music and pre-rendered movies keep their speed.
+- **Fast forward (ZR): hold, toggle or off.** Hold (the default) speeds the game up while ZR is held. Toggle: one
+  press of ZR turns fast battles and fast-forward on, the next press turns them off. Off: ZR does nothing.
+
+**Battle camera (off unless you turn it on)**
+
+In battle the C-stick turns the camera around the enemies, and up and down lowers and raises it.
+The circle pad up and down zooms in and out, and the view springs back when released. Battle menus are then used
+with the d-pad only, and the nudge is not used in battles. The view of the party after a victory is not affected.
 
 **Stereoscopic 3D (New 3DS only, experimental)**
 
@@ -34,10 +42,15 @@ The game's 3D mode never uses the stereoscopic screen. With this the game draws 
 eye, so the 3D slider works.
 
 - Drawing two pictures is too much for the console in busy maps, which drop from 30 to 20 frames per second.
-  Two options attempt to deal with that, with varying results:
+  Three options help with that:
+  - Only the map in view is drawn (plugin only, on by default). The game always draws the whole map, also what is behind
+    the camera. The picture stays the same, and it takes a few seconds to start working in a new place.
   - Catch-up keeps the game at normal speed when frames are slow. Without it a town at 20 fps plays at two thirds speed.
   - Far NPCs left out, but only in scenes that are heavy and actually running slowly.
-    They fade out between 12 and 15 units from the camera. Holding ZL can show them all.
+    They fade out between 26 and 30 units from the camera. Holding ZL can show them all. Off by default.
+
+  On a New 3DS, the first alone was enough to hold 30 frames per second in Heliodor. In Downtown Heliodor
+  it took the first and the last together.
 - With the slider at zero the game is drawn as usual.
 
 ## Option 1: plugin with an in-game menu
@@ -109,7 +122,9 @@ python3 mod/build.py <game.3ds or game.cia> code.ips [options]
 |---|---|
 | none | Standard build: tilt, nudge, intro skip, fast battles, fast-forward |
 | `--no-tilt` `--no-nudge` `--no-skip-intro` `--no-fast-battles` `--no-fast-forward` | Leave a feature out |
-| `--invert` | Tilt and nudge up/down swapped |
+| `--invert` | Tilt, nudge and battle camera up/down swapped |
+| `--orbit` | Battle camera: C-stick turns around the enemies, circle pad zooms |
+| `--zr-toggle` | ZR switches the fast-forward on and off (one press each) instead of being held |
 | `--catchup` | Normal game speed when frames are slow (with or without 3D) |
 | `--stereo --both --catchup` | 3D build, recommended: both eyes always drawn, nothing left out |
 | `--cull --catchup` | 3D build that leaves out far NPCs in slow, busy scenes |
@@ -118,7 +133,7 @@ python3 mod/build.py <game.3ds or game.cia> code.ips [options]
 | add `--profile` | 3D build with frame-time bars on the bottom screen (includes `--zl`) |
 | `NAME=value` | Change a setting, for example `BATTLE_SPEED=3 FF_SPEED=3 DEPTH=0.07 CULL_DIST=18 CULL_FADE=14` |
 
-The settings are the constants at the top of `mod/build.py` (tilt range and speed, nudge strength, depth,
+The settings are the constants at the top of `mod/build.py` (tilt range and speed, nudge strength, battle camera speed and zoom, depth,
 distances, battle speed). `CULL_FADE` equal to `CULL_DIST` means no fade.
 
 With `--profile`, three bars show CPU time, GPU time and the whole frame, at 4 pixels per millisecond with a
@@ -149,6 +164,8 @@ python3 plugin/test/run.py <game.3ds or game.cia>          # from the top folder
 - On macOS, 3gxtool needs two changes to build (accept the OS in `extern/dynalo`'s `config.hpp`, and no
   `-static` in `CMakeLists.txt`).
 - `plugin/Makefile` and `plugin/3gx.ld` come from the framework's blank template.
+
+`plugin/Sources/areas.hpp` draws only the map in view. It is part of the plugin itself, not of the patches made by `mod/build.py`.
 
 `plugin/Sources/patches.inc` and `docs/data.js` are generated and committed, like the web builder's data.
 

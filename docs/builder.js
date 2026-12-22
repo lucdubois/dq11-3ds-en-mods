@@ -1,5 +1,5 @@
 // Puts a code.ips together from the pieces in data.js (made by mod/mkweb.py). Used by index.html and by test.mjs.
-// options: { tilt, nudge, skipIntro, invert, bars, catchup: true/false, fastSpeed: 0 (off) or a speed from data.speeds,
+// options: { tilt, nudge, orbit, skipIntro, invert, bars, catchup, zrToggle: true/false, fastSpeed: 0 (off) or a speed from data.speeds,
 //            mode: 'none' | 'both' | 'cull' | 'alt', values: { SETTING: number, ... } }
 (function (root) {
   'use strict';
@@ -12,6 +12,9 @@
     down: (v) => -v.LOOK_DOWN,
     ex: (v) => v.CS_AMOUNT,
     ey: (v) => v.INV * v.CS_AMOUNT,
+    orbx: (v) => -v.ORBIT_SPEED * 65536 / 360 / 30,
+    orby: (v) => -v.INV * 0.6 * v.ORBIT_SPEED * 65536 / 360 / 30,
+    zoom: (v) => -v.ORBIT_ZOOM / 262144,
     ff: (v) => v.FF_SPEED,
     depth: (v) => v.DEPTH,
     lim: (v) => v.CULL_DIST * v.CULL_DIST,
@@ -26,6 +29,8 @@
     return {
       std: bit(o.tilt) + bit(o.nudge) + bit(o.skipIntro),
       fast: String(o.fastSpeed || 0),
+      orbit: bit(o.orbit),
+      toggle: bit(o.zrToggle),
       s3d: [mode, bit(o.bars && mode !== 'none'), bit(o.catchup), bit(o.fastForward)].join(','),
     };
   }
@@ -36,7 +41,7 @@
     const keys = pieceKeys(o);
     const recs = new Map();
     for (const [addr, hex] of data.always || []) recs.set(addr, unhex(hex));   // in every patch, whatever the options
-    for (const m of ['std', 'fast', 's3d']) {
+    for (const m of ['std', 'fast', 'orbit', 'toggle', 's3d']) {
       const piece = data.modules[m][keys[m]];
       if (!piece) throw new Error('no such piece: ' + m + ' ' + keys[m]);
       for (const [addr, hex, holes] of piece) {

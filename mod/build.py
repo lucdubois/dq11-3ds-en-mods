@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Builds code.ips for Dragon Quest XI (3DS, English-patched ROM): C-stick up/down camera tilt, elastic C-stick nudge in cutscenes, battles and
-fixed-camera rooms, skippable new-game prologue movie, ZR = faster battles; optionally stereoscopic 3D for a real New 3DS.
+fixed-camera rooms, skippable new-game prologue movie, ZR = faster battles; optionally a battle camera and stereoscopic 3D for a real New 3DS.
 usage: build.py <game.3ds or game.cia (decrypted), or code.bin> <out.ips> [options] [NAME=value ...]      (needs clang)
   --no-tilt  --no-nudge  --no-skip-intro  --no-fast-battles  --no-fast-forward     leave a feature out
-  --invert                                                      tilt and nudge up/down swapped
+  --zr-toggle                                                   ZR switches the speed-up on and off (one press each) instead of having to be held
+  --orbit                                                       battle camera: C-stick turns around the enemies, circle pad zooms (see ORBIT)
+  --invert                                                      tilt, nudge and battle camera up/down swapped
   --stereo  --both  --cull  --catchup  --profile                the 3D build and its options (see STEREO, CULL, CATCH, PROFILE below)
   --zl                                                          with the 3D build: while ZL is held, everything is drawn (far characters, both eyes)
   NAME=value                                                    any setting from the 'tunables' below, e.g. BATTLE_SPEED=3 CULL_DIST=18"""
-import sys, struct, subprocess, tempfile, os
+import sys, re, struct, subprocess, tempfile, os
 def _settings(g):
     """NAME=value on the command line replaces a setting that has just been defined (same type as its default)"""
     for a in sys.argv[3:]:
@@ -42,6 +44,8 @@ DEADZONE = 0.30                     # so plain left/right pushes don't tilt
 SPEED = 0.45                        # fraction of the left/right turn speed
 CS_AMOUNT = 0.15                    # cutscenes/battles: max nudge, as a fraction of the shot's field of view
 CS_SPRING, CS_DAMP = 0.12, 0.55     # cutscenes/battles: pull per frame, share of speed kept per frame
+ORBIT_SPEED = 100.0                 # battles: the C-stick turns the camera around the enemies this fast (degrees per second; the field camera does 100)
+ORBIT_ZOOM = 0.4                    # battles: the circle pad up/down narrows/widens the view by up to this share, on a spring (0 = no zoom)
 BATTLE_SPEED = 2                    # battles run this many times faster while ZR is held (whole number; 1 = off)
 FF_SPEED = 2.0                      # outside battles (walking around, menus, cutscenes) the game runs this many times faster while ZR is held
 DEPTH = 0.18                        # --stereo: how far the distance shifts at full 3D slider, in half screen widths (0.10 = 20 pixels)
@@ -362,6 +366,369 @@ f_pad: .word 0x7be370
 f_effects: .word 0x6f229c
 f_effstep: .word 0x626bc8
 ''')
+# ---- ORBIT (--orbit): battles, C-stick = turn the camera around the enemies, circle pad up/down = zoom on a spring ----
+# In every shot of the enemies the game aims at their middle, or at the one being chosen, and looks towards -z (the party stands at +z).
+# So the finished view (after 'elastic', whose nudge is dropped in these shots) is swung around the point the shot looks at. The game's own camera is never changed. Shots of the party
+# (victory, some attacks) stay as they are, and get the stick in their menus: the swing is eased in and out over 16 steps when the direction changes, at once when it is a cut.
+# The game turns the circle pad into d-pad presses (0x5f9828); while it zooms, 'opad' leaves that out. The d-pad is not affected.
+# RAM: 0x839ffc turn, 0x839ffe height (1/65536 of a full turn); 0x839fd7 how much of it is applied (0-16) * 8 + pad reads left without the circle pad;
+# 0x839ff2 zoom (0x4000 = all of it), 0x839fd6 its speed (1/256 per step).
+# Code space: five inlined "create the pad object / the app object on first use", each replaced by a call to the shared version (0x6f245c, 0x6f1eec).
+ORBIT = {  # name: (start, end of free space, code)
+'opad': (0x5f98e8, 0x5f9a20, """       /* the game goes on with r0 = r4 - 4 = pad object, r6 = C-stick x, r7, r8 = circle pad y, x */
+  add r0, sp, #0x18
+  bl 0x6f245c
+  ldr r0, [r0]
+  ldr r6, [r0, #0x24]
+  ldr r1, n_used
+  ldrb r2, [r1]
+  tst r2, #7
+  subne r2, r2, #1
+  strbne r2, [r1]
+  movne r7, #0                 /* the camera has the circle pad */
+  movne r8, #0
+  ldreq r7, [r0, #0x20]
+  ldreq r8, [r0, #0x1c]
+  b 0x5f9a2c
+n_used: .word 0x839fd7
+osin:                          /* r0 = angle, 0x10000 = full turn (low 16 bits count) -> s0 = sine. Uses r0, s1-s3 */
+  sxth r0, r0
+  cmp r0, #0x4000
+  rsbgt r0, r0, #0x8000
+  cmn r0, #0x4000
+  addlt r0, r0, #0x8000
+  rsblt r0, r0, #0
+  vmov s0, r0
+  vcvt.f32.s32 s0, s0
+  vldr s1, n_unit
+  vmul.f32 s0, s0, s1
+  vmul.f32 s1, s0, s0
+  vldr s2, n_7
+  vldr s3, n_5
+  vmla.f32 s3, s2, s1
+  vldr s2, n_3
+  vmla.f32 s2, s3, s1
+  vmul.f32 s2, s2, s1
+  vmla.f32 s0, s0, s2
+  bx lr
+turnmax:                       /* part of 'turn': not into the ground (or lower than the shot itself), not over the top */
+  vdiv.f32 s0, s2, s3
+  vldr s14, n_top
+  vcmpe.f32 s0, s14
+  vmrs apsr_nzcv, fpscr
+  bgt n_over
+  vcmpe.f32 s7, #0
+  vmrs apsr_nzcv, fpscr
+  bmi n_over
+  vldr s14, n_low
+  vmul.f32 s14, s14, s3
+  vcmpe.f32 s9, s14
+  vmrs apsr_nzcv, fpscr
+  vmovmi.f32 s14, s9
+  vcmpe.f32 s2, s14
+  vmrs apsr_nzcv, fpscr
+  bpl TURNGO
+  vmov.f32 s2, s14
+  vmul.f32 s0, s3, s3
+  vmls.f32 s0, s2, s2
+  vsqrt.f32 s7, s0
+  mvn r10, #0
+  b TURNGO
+n_over:
+  vmul.f32 s2, s3, s14
+  vldr s0, n_side
+  vmul.f32 s7, s3, s0
+  mov r10, #1
+  b TURNGO
+n_top: .float 0.9659258        /* 75 degrees */
+n_side: .float 0.2588190
+n_low: .float 0.04
+n_unit: .float 9.58737992e-5
+n_3: .float -0.16666667
+n_5: .float 0.0083333333
+n_7: .float -0.00019176        /* so that a quarter turn gives exactly 1 */
+"""),
+'orbit': (0x220750, 0x220894, f"""     /* r4 = camera manager; the view is at +0xb0: position, target, up. Only r5 may change (and r0-r3, ip, s0-s15) */
+  add r0, sp, #8               /* the game's own code goes on here */
+  bl 0x6f245c
+  b 0x22089c
+orbit:
+  push {{r4, r6-r9, lr}}
+  ldr r5, o_state
+  ldr r0, o_app
+  ldr r0, [r0]
+  cmp r0, #0
+  ldrne r0, [r0, #8]
+  cmpne r0, #0
+  beq o_off
+  ldrb r1, [r0, #0x3c]         /* 1 = battle */
+  ldrb r2, [r4, #0x6d]         /* 0 = 3D mode */
+  cmp r1, #1
+  cmpeq r2, #0
+  bne o_off
+  ldrb r1, [r4, #0x6c]
+  add r1, r4, r1, lsl #2
+  ldr r6, [r1, #0xc]           /* the active camera */
+  ldrsh r7, [r5, #2]           /* height before this step */
+  ldrb r9, [r5, #-0x25]
+  mov r9, r9, lsr #3
+  vldr s0, [r6, #0x70]
+  vldr s1, [r6, #0x7c]
+  vcmpe.f32 s1, s0
+  vmrs apsr_nzcv, fpscr
+  mov r8, #0
+  bpl o_party
+  mov r8, #16                  /* a shot of the enemies */
+  ldr r0, o_pad
+  ldr r0, [r0]
+  vldr s0, [r0, #0x24]         /* C-stick. (There is a pad: the game has just read it) */
+  vldr s1, [r0, #0x28]
+  vldr s4, o_dead
+  vabs.f32 s2, s0
+  vabs.f32 s3, s1
+  vcmpe.f32 s2, s4
+  vmrs apsr_nzcv, fpscr
+  vsubmi.f32 s0, s0, s0
+  vcmpe.f32 s3, s4
+  vmrs apsr_nzcv, fpscr
+  vsubmi.f32 s1, s1, s1
+  vldr s2, o_speedx
+  vldr s3, o_speedy
+  vmul.f32 s0, s0, s2
+  vmul.f32 s1, s1, s3
+  vcvt.s32.f32 s0, s0
+  vcvt.s32.f32 s1, s1
+  vmov r0, s0
+  vmov r1, s1
+  ldrh r2, [r5]
+  add r2, r2, r0
+  strh r2, [r5]
+  add r1, r7, r1
+  cmp r1, #0x3500              /* 75 degrees up, 45 down; 'turn' also keeps every shot between the ground and 75 degrees */
+  movgt r1, #0x3500
+  cmn r1, #0x2000
+  mvnlt r1, #0x1fc0
+  strh r1, [r5, #2]
+o_party:
+  cmp r9, r8
+  addlt r9, r9, #1
+  subgt r9, r9, #1
+  b ORBIT2
+o_off:
+  mov r0, #0
+  str r0, [r5]
+  strh r0, [r5, #-0x26]
+  strh r0, [r5, #-0xa]
+  ldr r5, [r4, #0x64]          /* the instruction the hook replaced */
+  pop {{r4, r6-r9, pc}}
+o_state: .word 0x839ffc
+o_app: .word 0x7be300
+o_pad: .word 0x7be370
+o_speedx: {F(-ORBIT_SPEED*65536/360/30)}
+o_dead: .float 0.2
+o_speedy: {F(-inv*0.6*ORBIT_SPEED*65536/360/30)}
+"""),
+'orbit2': (0x4d8c14, 0x4d8d5c, """      /* r4-r7 as in 'orbit', r8 = how much of the turn this shot wants (0 or 16), r9 = how much it has now */
+  add r0, sp, #8               /* the game's own code goes on here */
+  bl 0x6f1eec
+  ldr r0, [r0]
+  b 0x4d8d5c
+orbit2:
+  cmp r8, #0
+  addne r1, r6, #0x74          /* the C-stick turns: without the nudge */
+  ldmne r1, {r0-r2}
+  addne r3, r4, #0xbc
+  stmne r3, {r0-r2}
+o_again:
+  ldr r0, [r5]
+  cmp r0, #0
+  moveq r9, r8                 /* not turned: the view is not touched */
+  cmpne r9, #0
+  beq o_end
+  vldr s15, [r6, #0x70]        /* attacks are seen from high up and far back, over the party's shoulders: turn around the middle of the fight, so that */
+  vldr s0, [r6, #0x6c]         /* both sides stay in the picture. Told apart by height x distance: 57 in attacks, 8 to 24 in menus (low or near). */
+  vmul.f32 s15, s15, s0        /* The camera glides from one to the other, so does this */
+  vldr s0, o_back
+  vsub.f32 s15, s15, s0
+  vldr s0, o_share
+  vmul.f32 s15, s15, s0
+  vldr s0, o_zero
+  vcmpe.f32 s15, s0
+  vmrs apsr_nzcv, fpscr
+  vmovmi.f32 s15, s0
+  vldr s0, o_mid
+  vcmpe.f32 s15, s0
+  vmrs apsr_nzcv, fpscr
+  vmovgt.f32 s15, s0
+  bl TURN
+  cmp r9, r8
+  beq o_put
+  add r1, r4, #0xd8            /* on the way: was this a cut? (the view of the step before) */
+  vldmia r1, {s0-s2}
+  vsub.f32 s0, s0, s8
+  vsub.f32 s1, s1, s9
+  vsub.f32 s2, s2, s10
+  vmul.f32 s0, s0, s0
+  vmla.f32 s0, s1, s1
+  vmla.f32 s0, s2, s2
+  vldr s1, o_cut
+  vcmpe.f32 s0, s1
+  vmrs apsr_nzcv, fpscr
+  movgt r9, r8                 /* yes: all of it or nothing, now */
+  bgt o_again
+o_put:
+  ldrsh r1, [r5, #2]           /* against the ground or the top: no further */
+  cmp r0, #0
+  beq o_view
+  blt o_low
+  cmp r1, r7
+  strhgt r7, [r5, #2]
+  b o_view
+o_low:
+  cmp r1, r7
+  strhlt r7, [r5, #2]
+o_view:
+  add r1, r4, #0xb0
+  vstmia r1, {s8-s14}
+  vstr s15, [r4, #0xd0]
+o_end:
+  b ZOOM
+o_back: .float 35.0
+o_share: .float 0.115          /* o_mid / 20 */
+o_mid: .float 2.3
+o_zero: .float 0.0
+o_cut: .float 9.0              /* 3 units in a step, squared */
+"""),
+'zoom': (0x2b2a14, 0x2b2b58, f"""       /* the end of 'orbit': r8 = 16 in a shot of the enemies, else 0; r9 = how much of our changes to apply (0-16) */
+  add r0, sp, #4               /* the game's own code goes on here */
+  bl 0x6f1eec
+  ldr r0, [r0]
+  b 0x2b2b58
+zoom:
+  mov r3, #0
+  cmp r8, #0
+  beq z_spring
+  ldr r0, z_pad
+  ldr r0, [r0]
+  vldr s0, [r0, #0x20]         /* circle pad, up = closer */
+  vabs.f32 s1, s0
+  vmul.f32 s0, s0, s1
+  vldr s1, z_one
+  vmul.f32 s0, s0, s1
+  vcvt.s32.f32 s0, s0
+  vmov r3, s0
+z_spring:                      /* speed = 9/16 speed + 1/8 of the way to go; about the spring of the nudge */
+  ldrsh r2, [r5, #-0xa]
+  ldrsb r1, [r5, #-0x26]
+  sub r3, r3, r2
+  mov r0, r1, lsl #6
+  add r0, r0, r0, lsl #3
+  add r0, r0, r3, lsl #1
+  mov ip, r0, asr #31
+  add r0, r0, ip, lsr #28      /* rounded towards 0, so that it comes to rest */
+  mov r0, r0, asr #4
+  add r2, r2, r0
+  strh r2, [r5, #-0xa]
+  add r0, r0, ip, lsr #26
+  mov r0, r0, asr #6
+  strb r0, [r5, #-0x26]
+  mul r0, r2, r9
+  vmov s0, r0
+  vcvt.f32.s32 s0, s0
+  vldr s1, z_amount
+  vldr s2, [r4, #0xd4]         /* the angle of view */
+  vmul.f32 s0, s0, s1
+  vmla.f32 s2, s2, s0
+  vstr s2, [r4, #0xd4]
+  mov r0, r9, lsl #3
+  cmp r8, #0
+  orrne r0, r0, #4             /* menus don't get the circle pad (the pad is read twice per step) */
+  strb r0, [r5, #-0x25]
+  ldr r5, [r4, #0x64]          /* the instruction the hook replaced */
+  pop {{r4, r6-r9, pc}}
+z_pad: .word 0x7be370
+z_one: .float 16384.0
+z_amount: {F(-ORBIT_ZOOM/262144)}
+"""),
+'turn': (0x4a8cc0, 0x4a8e04, """        /* r5 -> angles, r9 = how much of them, s15 = how far in front of the shot's target to turn -> s8-s10 position, s11-s13 target, s14, s15 up x, z; r0 = -1 too low, 1 too high, else 0 */
+  add r0, sp, #4               /* the game's own code goes on here */
+  bl 0x6f1eec
+  ldr r0, [r0]
+  b 0x4a8e04
+turn:
+  push {r7, r8, r10, lr}
+  mov r10, #0
+  ldrsh r0, [r5]
+  mul r7, r0, r9
+  asr r0, r7, #4
+  bl OSIN
+  vmov.f32 s4, s0              /* sine, cosine of the turn */
+  asr r0, r7, #4
+  add r0, r0, #0x4000
+  bl OSIN
+  vmov.f32 s5, s0
+  ldrsh r0, [r5, #2]
+  mul r7, r0, r9
+  asr r0, r7, #4
+  bl OSIN
+  vmov.f32 s6, s0              /* sine, cosine of the height */
+  asr r0, r7, #4
+  add r0, r0, #0x4000
+  bl OSIN
+  add r1, r6, #0x68
+  vldmia r1, {s8-s13}          /* the shot: position, target */
+  vadd.f32 s13, s13, s15       /* the point to turn around */
+  vsub.f32 s8, s8, s11         /* the camera as seen from the target */
+  vsub.f32 s9, s9, s12
+  vsub.f32 s10, s10, s13
+  vldr s7, t_tiny
+  vmul.f32 s1, s8, s8
+  vmla.f32 s1, s10, s10
+  vmla.f32 s1, s7, s7
+  vmov.f32 s3, s1
+  vmla.f32 s3, s9, s9
+  vsqrt.f32 s1, s1             /* distance along the ground */
+  vsqrt.f32 s3, s3             /* distance */
+  vmov.f32 s2, s9
+  vmov.f32 s7, s1
+  cmp r7, #0
+  beq t_go
+  vmul.f32 s2, s9, s0          /* new height, new distance along the ground */
+  vmla.f32 s2, s1, s6
+  vmul.f32 s7, s1, s0
+  vmls.f32 s7, s9, s6
+  b TURNMAX
+t_go:
+  vdiv.f32 s7, s7, s1
+  vmul.f32 s8, s8, s7
+  vmul.f32 s10, s10, s7
+  vmul.f32 s0, s8, s5
+  vmla.f32 s0, s10, s4
+  vmul.f32 s1, s10, s5
+  vmls.f32 s1, s8, s4
+  vadd.f32 s8, s11, s0
+  vadd.f32 s9, s12, s2
+  vadd.f32 s10, s13, s1
+  add r1, r4, #0xbc            /* the view's own target may be off the shot's (C-stick nudge): turns along. So does 'up' */
+  vldmia r1, {s0-s3}
+  vldr s7, [r4, #0xd0]
+  vsub.f32 s0, s0, s11
+  vsub.f32 s2, s2, s13
+  vmov.f32 s12, s1
+  vmla.f32 s11, s0, s5
+  vmla.f32 s11, s2, s4
+  vmla.f32 s13, s2, s5
+  vmls.f32 s13, s0, s4
+  vmul.f32 s14, s3, s5
+  vmla.f32 s14, s7, s4
+  vmul.f32 s15, s7, s5
+  vmls.f32 s15, s3, s4
+  mov r0, r10
+  pop {r7, r8, r10, pc}
+t_tiny: .float 1e-4
+"""),
+}
+ORBIT_HOOK = (0x2aee44, 0xe5945064)      # ldr r5, [r4, #0x64], right after the one 'elastic' takes
 # ---- STEREO (experimental) ----
 # The engine keeps a third, never used, top-screen-sized buffer per frame (frame manager +4 + 12*buffer + 8), and its SDK swap code still has the
 # stereo mode. A frame's GPU work is an array of jobs (0x1c bytes each) that only starts running once complete. Right after the job that copies the
@@ -1380,8 +1747,8 @@ RP_WORDS = (RP_DATA, 0x720cd8, _words(RP_HEAD + RP_LAYER + RP_TAIL + RP_B) + chr
 # that doesn't reach its end hangs the game. So a skipped part calls only the block's last 4 commands, which draw nothing. An object = the parts with the same model-to-view matrix (c0, sent in the list before each part); it is a character
 # if one of its parts sends a bone palette (c25, more than one matrix): scenery never does. Two passes: note the far characters, then
 # drop the calls of all their parts. State: 0x839fd5 = busy (as 'alt', which this replaces).
-CULL_FADE = 12.0                    # --cull: characters fade out from this distance on; the same as CULL_DIST = no fade
-CULL_DIST = 15.0                    # --cull: characters further than this from the camera are left out in busy scenes (game units; the
+CULL_FADE = 26.0                    # --cull: characters fade out from this distance on; the same as CULL_DIST = no fade
+CULL_DIST = 30.0                    # --cull: characters further than this from the camera are left out in busy scenes (game units; the
                                     # camera is 6 to 8 behind the hero)
 _settings(globals())
 CULL = (0x7208b8, 0x720cd8, f"""       /* r4 = job list, r5 = frame manager, r6 = jobs so far -> r0 = 0: go on with both eyes */
@@ -1871,12 +2238,15 @@ CATCH_TEST = int(os.environ.get("CATCH_TEST", 0))
 CATCH_ON = '--catchup' in sys.argv
 FF_ON = '--no-fast-forward' not in sys.argv
 CATCH = (0x5b1d44, 0x5b22d8, f"""        /* in place of the call to 0x1047b0: r0 = scene list (0x7cf324), s0 = 1/30 */
+org:
   push {{r4-r8, lr}}
   vpush {{d8}}
   mov r4, r0
   vmov.f32 s16, s0
-  ldr ip, k_update
-  blx ip
+  bl k_st
+  mov r8, r0                   /* the game's state before this frame's step */
+  mov r0, r4
+  bl org - {0x5b1d44 - 0x1047b0:#x}         /* 0x1047b0: the normal step */
   mov r7, #1                   /* steps this frame is worth: 2 when catching up */
 """ + (f"""  ldr r5, k_ram
   ldr r0, k_swap
@@ -1906,12 +2276,10 @@ CATCH = (0x5b1d44, 0x5b22d8, f"""        /* in place of the call to 0x1047b0: r0
   ldrne r0, [r0, #0xc]         /* buttons held */
   tst r0, #0x20000             /* ZR */
   beq k_count
-  ldr r0, k_app
-  ldr r0, [r0]
-  ldr r0, [r0, #8]             /* game manager */
-  cmp r0, #0
+  bl k_st
+  cmp r1, #0
   beq k_count
-  ldrb r0, [r0, #0x3c]         /* 0 walking, 1 battle, 2 cutscene */
+  ldrb r0, [r1, #0x3c]         /* 0 walking, 1 battle, 2 cutscene */
   cmp r0, #0
   cmpne r0, #2
   bne k_count
@@ -1919,57 +2287,58 @@ CATCH = (0x5b1d44, 0x5b22d8, f"""        /* in place of the call to 0x1047b0: r0
   vcvt.s32.f32 s0, s0
   vmov r0, s0
   cmp r0, #1
-  mulgt r1, r7, r0
-  movgt r7, r1
+  mulgt r7, r0, r7
 """ if FF_ON else '') + f"""k_count:
   subs r7, r7, #1
   beq k_done
 k_more:
-  ldr r0, k_app                /* one more step. Buttons count as newly pressed only in the first */
-  ldr r0, [r0]
-  ldr r0, [r0, #0xc]
-  cmp r0, #0                   /* not there yet before the title screen (a console crashed here after the opening video) */
-  beq k_done
-  mov r1, #0
+  bl k_st                      /* one more step only in the field (2) or in battle (3), and only if that hasn't changed this frame: */
+  cmp r0, r8                   /* stepping on from the start of a battle (3 steps in a frame) showed the map in the swirl */
+  bne k_done
+  cmp r0, #2
+  cmpne r0, #3
+  bne k_done
+  mov r1, #0                   /* buttons count as newly pressed only in the first step */
+  ldr r0, [r2, #0xc]
   str r1, [r0, #0x6c]
   str r1, [r0, #0x70]
-  ldr r6, [r4, #4]             /* the scenes after the first (CATCH_FROM): what follows a step, then the step */
-  ldr r6, [r6, #4]
-k_post:
-  ldr r0, [r6]
-  ldr r1, [r4]
-  cmp r0, r1
-  beq k_steps
-  ldrb r1, [r0, #0x85]
-  cmp r1, #0
-  ldrne r1, [r0]
-  ldrne r1, [r1, #0x20]
-  blxne r1
-  ldr r6, [r6, #4]
-  b k_post
-k_steps:
+  mov r5, #0x20                /* the scenes after the first (CATCH_FROM): what follows a step (vtable +0x20), then the step (+0x18) */
+k_pass:
   ldr r6, [r4, #4]
   ldr r6, [r6, #4]
-k_step:
+k_scene:
   ldr r0, [r6]
   ldr r1, [r4]
   cmp r0, r1
-  beq k_next
+  beq k_passed
   ldrb r1, [r0, #0x85]
   cmp r1, #0
   vmovne.f32 s0, s16
   ldrne r1, [r0]
-  ldrne r1, [r1, #0x18]
+  ldrne r1, [r1, r5]
   blxne r1
   ldr r6, [r6, #4]
-  b k_step
-k_next:
+  b k_scene
+k_passed:
+  sub r5, r5, #8
+  cmp r5, #0x18
+  beq k_pass
   subs r7, r7, #1
   bne k_more
 k_done:
   vpop {{d8}}
   pop {{r4-r8, pc}}
-k_update: .word 0x1047b0
+k_st:                          /* r0 = state of the game manager's second machine (2 field/cutscene, 3 battle, 11 going into battle; 0 = none), r1 = manager, r2 = app */
+  mov r0, #0
+  ldr r2, k_app
+  ldr r2, [r2]
+  movs r1, r2
+  ldrne r1, [r2, #8]
+  cmpne r1, #0
+  ldrne r0, [r1, #0x14]
+  cmpne r0, #0
+  ldrne r0, [r0, #4]
+  bx lr
 k_ram: .word 0x839fd8
 k_swap: .word {0x834090+0x1e8:#x}
 k_t: .word {268111856//30}
@@ -1978,9 +2347,47 @@ k_pad: .word 0x7be370
 k_speedup: .float {FF_SPEED}
 """)
 def catchup(code):
-    a, end, src = CATCH; b = asm(src); assert a + len(b) <= INPUT_AT and '--reproj' not in sys.argv; print(f'  catch-up: {a:#x}, {end-a-len(b)} bytes spare')
+    a, end, src = CATCH; b = asm(src); assert a + len(b) <= INPUT_AT and '--reproj' not in sys.argv; print(f'  catch-up: {a:#x}, {INPUT_AT-a-len(b)} bytes spare')
     assert struct.unpack_from('<I', code, 0x1021e0-BASE)[0] == 0xeb000972 and struct.unpack_from('<I', code, 0x5b1d40-BASE)[0] == 0xe92d41f0
     return [(a, b), (0x1021e0, struct.pack('<I', _b(0x1021e0, a, 1)))]
+def orbit(code):
+    """the pieces call each other, so they are assembled together, each at its own distance from the first"""
+    names = {'OSIN': 'osin', 'TURNMAX': 'turnmax', 'TURNGO': 't_go', 'TURN': 'turn', 'ORBIT2': 'orbit2', 'ZOOM': 'zoom'}; nl = chr(10)
+    low = min(a for a, _, _ in ORBIT.values()); src = 'org:' + nl
+    for n, (a, end, s) in sorted(ORBIT.items(), key=lambda x: x[1][0]): src += f'.org {a-low:#x}' + nl + s + nl + f'end_{n}:' + nl
+    src = re.sub(r'^(\s+b\w* )([A-Z]+[A-Z0-9]*)$', lambda m: m[1] + names[m[2]], src, flags=re.M)
+    src = re.sub(r'^(\s+b\w* )(0x[0-9a-f]+)$', lambda m: f'{m[1]}org + ({int(m[2], 16)-low})', src, flags=re.M)
+    b = asm(src); lab = asm.labels; out = []
+    for n, (a, end, _) in ORBIT.items():
+        e = lab['end_' + n] + low; assert e <= end, (n, hex(e)); print(f'  {n}: {a:#x}, {end-e} bytes spare'); out.append((a, b[a-low:e-low]))
+    assert struct.unpack_from('<I', code, ORBIT_HOOK[0]-BASE)[0] == ORBIT_HOOK[1]
+    for a, w in ((0x5f98e8, 0xe59f0388), (0x5f9a2c, 0xe2804004), (0x220750, 0xe59f01a8), (0x4d8c14, 0xe5d01000), (0x4a8cc0, 0xe5d01000), (0x2b2a14, 0xe5d01000)): assert struct.unpack_from('<I', code, a-BASE)[0] == w, hex(a)
+    return out + [(ORBIT_HOOK[0], struct.pack('<I', _b(ORBIT_HOOK[0], low + lab['orbit'], 1)))]
+# ZR toggle (--zr-toggle): one press of ZR switches the speed-up (fast battles, fast-forward) on, the next one off. Done where the game reads the
+# buttons from the hardware, once per frame (0x108a00 -> 0x10e8d0(pad + 4, held, newly pressed, released)): while it is on, ZR counts as held,
+# while it is off, as not held. So the speed-up code itself is unchanged. The game never uses ZR. RAM 0x839fc6 bit 0 = on (the translation's
+# last buffer ends there). Code: 48 bytes after the translation's code, at the end of the text page.
+TOGGLE_HOOK = (0x108be8, 0xeb001738, 0x10e8d0)       # bl 0x10e8d0: r0 = pad + 4, r1 held, r2 newly pressed, r3 released
+TOGGLE = (0x724fc0, 0x724ff0, """
+  push {r4}
+  ldr ip, t_state
+  ldrb r4, [ip]
+  tst r2, #0x20000             /* ZR newly pressed: switch */
+  eorne r4, r4, #1
+  strb r4, [ip]
+  tst r4, #1
+  biceq r1, r1, #0x20000       /* ZR held = the switch */
+  orrne r1, r1, #0x20000
+  pop {r4}
+t_go:
+  .word 0                      /* b 0x10e8d0, filled in below */
+t_state: .word 0x839fc6
+""")
+def toggle(code):
+    a, end, src = TOGGLE; b = bytearray(asm(src)); assert a + len(b) <= end and not any(code[a-BASE:end-BASE]); print(f'  ZR toggle: {a:#x}, {end-a-len(b)} bytes spare')
+    h, old, target = TOGGLE_HOOK; assert struct.unpack_from('<I', code, h-BASE)[0] == old
+    go = a + asm.labels['t_go']; struct.pack_into('<I', b, go - a, _b(go, target, 0))
+    return [(a, bytes(b)), (h, struct.pack('<I', _b(h, a, 1)))]
 def fast(code):
     a, end, src = FAST; b = asm(src); assert a + len(b) <= end; print(f'  fast battles: {a:#x}, {end-a-len(b)} bytes spare')
     assert struct.unpack_from('<2I', code, 0x1023a8-BASE) == (0xe5c04000, 0xe59f9424) and struct.unpack_from('<I', code, 0x19f8e8-BASE)[0] == 0xebfffadb
@@ -2014,6 +2421,8 @@ def main():
     if 'tilt' not in off: recs.append((0x44390c, struct.pack('<I', 0xed848a43)))   # constructor: tilt = 0
     if BATTLE_SPEED > 1 and 'fast-battles' not in off: recs += fast(code)
     if CATCH_ON or FF_ON: recs += catchup(code)
+    if '--zr-toggle' in sys.argv: recs += toggle(code)
+    if '--orbit' in sys.argv: recs += orbit(code)
     if {'--stereo', '--profile', '--reproj', '--cull'} & set(sys.argv): recs += stereo(code)
     out = b'PATCH'
     for a, b in sorted(recs): out += (a-BASE).to_bytes(3, 'big') + len(b).to_bytes(2, 'big') + b

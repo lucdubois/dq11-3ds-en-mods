@@ -1,6 +1,7 @@
 @ Reached once per frame from the game's main loop, in place of its call to 0x10490c (see InstallFrameHook in main.cpp).
 @ The game is between two frames here and none of the patch code is running, which makes it the safe moment to change it.
     .arm
+    .fpu    vfpv2
     .text
     .align 2
     .global DQ_FrameHook
@@ -10,4 +11,24 @@ DQ_FrameHook:
     bl      DQ_OnFrame
     pop     {r0-r3, r12, lr}
     ldr     pc, =0x10490c           @ the call that was replaced; it returns to the main loop
+    .pool
+
+@ Called by 'queue' in place of 'alt'/'cull' (AreasPatch in areas.hpp): r4 = job list, r6 = jobs so far, s16, s17 = the right eye's
+@ matrix changes -> r0 = 0: go on with both eyes. That piece runs first; r6 grows by the jobs added here.
+    .global DQ_ListHook
+    .type DQ_ListHook, %function
+DQ_ListHook:
+    push    {r3, lr}
+    ldr     ip, =0x7208b8
+    blx     ip
+    cmp     r0, #0
+    popne   {r3, pc}
+    mov     r0, r4
+    mov     r1, r6
+    vmov.f32 s0, s16
+    vmov.f32 s1, s17
+    bl      DQ_Areas
+    add     r6, r6, r0
+    mov     r0, #0
+    pop     {r3, pc}
     .pool

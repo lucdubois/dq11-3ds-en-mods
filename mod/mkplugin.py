@@ -30,6 +30,8 @@ def main():
         ids = [rec(r) for r in d['modules'][m][k]]; lists.append((len(ids), ids)); return len(lists) - 1
     std = [piece('std', format(i, '03b')) for i in range(8)]
     fast = [piece('fast', str(n)) for n in [0] + d['speeds']]
+    orb = [piece('orbit', str(i)) for i in (0, 1)]
+    tog = [piece('toggle', str(i)) for i in (0, 1)]
     s3d = [piece('s3d', '%s,%d,%d,%d' % (k, b if k != 'none' else 0, c, f)) for k in KINDS for b in (0, 1) for c in (0, 1) for f in (0, 1)]
     flat = []; start = []
     pages = sorted({x & ~0xfff for r in recs for x in (r[0], r[0] + r[2] - 1)} | {x & ~0xfff for x in EXTRA})
@@ -56,6 +58,8 @@ def main():
          'static const Piece kPieces[] = {' + ' '.join('{%d,%d},' % s for s in start) + '};',
          'static const u8 kStd[8] = {%s};          // tilt*4 + nudge*2 + intro skip' % ','.join(map(str, std)),
          'static const u8 kFast[N_SPEEDS + 1] = {%s};   // 0 = off, then kSpeeds' % ','.join(map(str, fast)),
+         'static const u8 kOrbit[2] = {%s};         // battle camera: off, on' % ','.join(map(str, orb)),
+         'static const u8 kToggle[2] = {%s};        // ZR switches the speed-up: off, on' % ','.join(map(str, tog)),
          'enum { K_NONE, K_ALT, K_BOTH, K_CULL, K_CULLZL };',
          'static const u8 kS3d[5][2][2][2] = {%s};   // kind, timing bars, catch-up, fast-forward' % ', '.join('{{{%d,%d},{%d,%d}},{{%d,%d},{%d,%d}}}' % tuple(s3d[i:i+8]) for i in range(0, 40, 8)),
          'static const u8 kBlob[] __attribute__((aligned(4))) = {']

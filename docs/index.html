@@ -54,14 +54,22 @@
     </div>
     <div class="opt">
       <label><input type="checkbox" id="nudge" checked> Springy nudge in cutscenes and battles</label>
-      <p class="hint">Where the camera is fixed, the C-stick nudges the view and it springs back.</p>
+      <p class="hint">Where the camera is fixed, the C-stick nudges the view and it springs back. In battles, not together with the battle camera below.</p>
       <div class="sub" data-for="nudge">
         <label for="CS_AMOUNT">Strength (share of the view)</label><input type="number" id="CS_AMOUNT">
       </div>
     </div>
     <div class="opt">
+      <label><input type="checkbox" id="orbit"> Battle camera</label>
+      <p class="hint">In battle the C-stick turns the camera around the enemies. The circle pad up and down zooms in and out, and the view springs back when released. Battle menus are then used with the d-pad only.</p>
+      <div class="sub" data-for="orbit">
+        <label for="ORBIT_SPEED">Turning speed (degrees per second)</label><input type="number" id="ORBIT_SPEED">
+        <label for="ORBIT_ZOOM">Zoom strength (share of the view)</label><input type="number" id="ORBIT_ZOOM">
+      </div>
+    </div>
+    <div class="opt">
       <label><input type="checkbox" id="invert"> Invert up and down</label>
-      <p class="hint">Applies to the tilt and the nudge.</p>
+      <p class="hint">Applies to the tilt, the nudge and the battle camera.</p>
     </div>
     <div class="opt">
       <label><input type="checkbox" id="skipIntro" checked> Skippable intro</label>
@@ -72,21 +80,26 @@
   <section>
     <h2>Speed</h2>
     <div class="opt">
-      <label><input type="checkbox" id="fast" checked> Fast battles</label>
-      <p class="hint">Hold ZR in battle.</p>
+      <label for="zr">Fast forward (ZR) <select id="zr"><option value="off">Off</option><option value="hold" selected>Hold</option><option value="toggle">Toggle</option></select></label>
+      <p class="hint">Hold: the game runs faster while ZR is held. Toggle: one press of ZR turns it on, the next press turns it off. Off: ZR does nothing.</p>
+    </div>
+    <div data-for="zr">
+    <div class="opt">
+      <label><input type="checkbox" id="fast" checked> Fast-forward in battles</label>
       <div class="sub" data-for="fast">
-        <label for="fastSpeed">Speed while ZR is held</label><select id="fastSpeed"></select>
+        <label for="fastSpeed">Speed</label><select id="fastSpeed"></select>
       </div>
     </div>
     <div class="opt">
       <label><input type="checkbox" id="ff" checked> Fast-forward outside battles</label>
-      <p class="hint">Hold ZR while walking around, in menus, in conversations and in cutscenes. Music and movies keep their normal speed.</p>
+      <p class="hint">Walking around, menus, conversations and cutscenes. Music and movies keep their normal speed.</p>
       <div class="sub" data-for="ff">
-        <label for="FF_SPEED">Speed while ZR is held</label><select id="FF_SPEED"><option value="2">2 times</option><option value="3">3 times</option><option value="4">4 times</option></select>
+        <label for="FF_SPEED">Speed</label><select id="FF_SPEED"><option value="2">2x</option><option value="3">3x</option><option value="4">4x</option></select>
       </div>
     </div>
+    </div>
     <div class="opt">
-      <label><input type="checkbox" id="catchup" checked> Keep normal game speed when frames are slow</label>
+      <label><input type="checkbox" id="catchup" checked> Maintain game speed on slowdowns</label>
       <p class="hint">The game slows down when it can't keep 30 frames per second. With this it stays at normal speed, with less smooth motion. Recommended with 3D.</p>
     </div>
   </section>
@@ -159,10 +172,11 @@
   for (const [n, s] of Object.entries(data.settings)) {
     const el = $(n); el.min = s.min; el.max = s.max; el.step = s.step; el.value = s.default; el.title = `${s.min} to ${s.max}`;
   }
-  for (const n of data.speeds) $('fastSpeed').add(new Option(n + ' times', n, n === data.defaultSpeed, n === data.defaultSpeed));
+  for (const n of data.speeds) $('fastSpeed').add(new Option(n + 'x', n, n === data.defaultSpeed, n === data.defaultSpeed));
 
   function options() {
     const on = (id) => $(id).checked;
+    const zr = $('zr').value;
     const values = {};
     for (const [n, s] of Object.entries(data.settings)) {
       let v = parseFloat($(n).value);
@@ -171,29 +185,29 @@
     }
     if (!on('fade') || values.CULL_FADE > values.CULL_DIST) values.CULL_FADE = values.CULL_DIST;   // no fade
     return {
-      tilt: on('tilt'), nudge: on('nudge'), skipIntro: on('skipIntro'), invert: on('invert'),
-      fastSpeed: on('fast') ? Number($('fastSpeed').value) : 0,
+      tilt: on('tilt'), nudge: on('nudge'), orbit: on('orbit'), skipIntro: on('skipIntro'), invert: on('invert'),
+      fastSpeed: on('fast') && zr !== 'off' ? Number($('fastSpeed').value) : 0,
       mode: on('s3d') ? (on('cull') ? (on('zl') ? 'cullzl' : 'cull') : 'both') : 'none',
-      bars: on('s3d') && on('bars'), catchup: on('catchup'), fastForward: on('ff'), values,
+      bars: on('s3d') && on('bars'), catchup: on('catchup'), fastForward: on('ff') && zr !== 'off', zrToggle: zr === 'toggle' && (on('fast') || on('ff')), values,
     };
   }
   function command(o) {
     const f = [];
     if (!o.tilt) f.push('--no-tilt'); if (!o.nudge) f.push('--no-nudge'); if (!o.skipIntro) f.push('--no-skip-intro');
     if (!o.fastSpeed) f.push('--no-fast-battles'); else if (o.fastSpeed !== data.defaultSpeed) f.push('BATTLE_SPEED=' + o.fastSpeed);
-    if (o.invert) f.push('--invert');
+    if (o.invert) f.push('--invert'); if (o.orbit) f.push('--orbit'); if (o.zrToggle) f.push('--zr-toggle');
     if (o.mode === 'both') f.push('--stereo', '--both'); if (o.mode === 'cull') f.push('--cull'); if (o.mode === 'cullzl') f.push('--cull', '--zl');
     if (o.bars) f.push('--profile'); if (o.catchup) f.push('--catchup'); if (!o.fastForward) f.push('--no-fast-forward');
-    const used = { LOOK_UP: o.tilt, LOOK_DOWN: o.tilt, SPEED: o.tilt, DEADZONE: o.tilt, CS_AMOUNT: o.nudge, DEPTH: o.mode !== 'none', CULL_DIST: o.mode.startsWith('cull'), CULL_FADE: o.mode.startsWith('cull'), FF_SPEED: o.fastForward };
+    const used = { LOOK_UP: o.tilt, LOOK_DOWN: o.tilt, SPEED: o.tilt, DEADZONE: o.tilt, CS_AMOUNT: o.nudge, ORBIT_SPEED: o.orbit, ORBIT_ZOOM: o.orbit, DEPTH: o.mode !== 'none', CULL_DIST: o.mode.startsWith('cull'), CULL_FADE: o.mode.startsWith('cull'), FF_SPEED: o.fastForward };
     for (const [n, s] of Object.entries(data.settings)) if (used[n] && o.values[n] !== s.default) f.push(n + '=' + o.values[n]);
     return 'python3 mod/build.py <game> code.ips' + (f.length ? ' ' + f.join(' ') : '');
   }
   function refresh() {
     for (const el of document.querySelectorAll('[data-for]')) {
-      el.hidden = !el.dataset.for.split(' ').every((id) => $(id).checked);
+      el.hidden = !el.dataset.for.split(' ').every((id) => $(id).type === 'checkbox' ? $(id).checked : $(id).value !== 'off');
     }
     const o = options();
-    const nothing = !o.tilt && !o.nudge && !o.skipIntro && !o.fastSpeed && o.mode === 'none' && !o.catchup && !o.fastForward;
+    const nothing = !o.tilt && !o.nudge && !o.orbit && !o.skipIntro && !o.fastSpeed && o.mode === 'none' && !o.catchup && !o.fastForward;
     $('go').disabled = nothing;
     $('cmd').textContent = command(o);
     status.className = 'status';
