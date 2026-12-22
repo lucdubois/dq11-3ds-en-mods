@@ -258,7 +258,7 @@ namespace CTRPluginFramework
 
     int     main(void)
     {
-        PluginMenu *menu = new PluginMenu("Dragon Quest XI mods", 1, 0, 0,
+        PluginMenu *menu = new PluginMenu("Dragon Quest XI mods", 1, 2, 0,
             "Camera tilt, fast battles, stereoscopic 3D and more for Dragon Quest XI with the World Tree Translation patch (v1).\nChanges take effect as soon as the menu is closed.");
         menu->SynchronizeWithFrame(true);
         menu->ShowWelcomeMessage(false);
