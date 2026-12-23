@@ -4,7 +4,7 @@
 #include "patches.inc"
 
     static const u32 kMagic = 0x31315144;       // "DQ11", then the version of this structure
-    static const u32 kVersion = 5;
+    static const u32 kVersion = 6;     // 5: the byte "swap" was another option (ZL drew every NPC)
     enum { ZR_HOLD, ZR_TOGGLE, ZR_OFF };
 
     struct Options
@@ -12,7 +12,7 @@
         u32 magic, version;
         u8 tilt, nudge, skipIntro, invert;
         u8 fast;                                // 0 = off, else the speed while ZR is held
-        u8 catchup, s3d, cull, fade, zl, bars;
+        u8 catchup, s3d, cull, fade, swap, bars;       // swap: ZL twice switches between 2D and 3D (until 1.2: ZL drew every NPC)
         u8 ff;                                  // fast-forward outside battles while ZR is held, at v[S_FF_SPEED]
         u8 orbit;                               // battles: the C-stick turns the camera, the circle pad zooms
         u8 areas;                               // 3D: draw only the parts of the map in view (areas.hpp, not one of the patch pieces)
@@ -32,7 +32,7 @@
         o.magic = kMagic; o.version = kVersion;
         o.tilt = o.nudge = o.skipIntro = 1;
         o.fast = DEFAULT_SPEED;
-        o.catchup = o.s3d = o.fade = o.zl = o.areas = 1;    // far NPCs are all drawn unless chosen otherwise
+        o.catchup = o.s3d = o.fade = o.swap = o.areas = 1;    // far NPCs are all drawn unless chosen otherwise
         o.ff = 1;                                   // the battle camera (orbit) is off unless chosen
         for (int i = 0; i < N_SETTINGS; i++) o.v[i] = kSettings[i].def;
     }
@@ -93,7 +93,7 @@
 
     static int S3dPiece(const Options &o)
     {
-        int kind = !o.s3d ? K_NONE : !o.cull ? K_BOTH : o.zl ? K_CULLZL : K_CULL;
+        int kind = !o.s3d ? K_NONE : !o.cull ? K_BOTH : K_CULL;
         return kS3d[kind][o.s3d && o.bars][o.catchup ? 1 : 0][o.ff && o.zr != ZR_OFF ? 1 : 0];
     }
 

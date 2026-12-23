@@ -24,6 +24,9 @@ namespace CTRPluginFramework
     static bool gGameOk = false;
 
 #include "areas.hpp"
+#include "switch.hpp"
+#include "swap.hpp"
+#include "cache.hpp"
 
     static void Apply(void)     // only between two frames of the game, or before it starts
     {
@@ -68,6 +71,10 @@ namespace CTRPluginFramework
         ((u32 *)kVeneer)[0] = 0xe51ff004;           // ldr pc, [pc, #-4]
         ((u32 *)kVeneer)[1] = (u32)&DQ_FrameHook;
         *(u32 *)kCall = Branch(kCall, kVeneer, true);
+        u32 *load = (u32 *)0x56faac;                // the loading thread's 'read this file': see cache.hpp
+        if (load[0] != 0xe92d4ff0 || load[1] != 0xe24dd064) return;
+        load[0] = 0xe51ff004;
+        load[1] = (u32)&DQ_LoadFile;
     }
 
     static bool LoadOptions(void)
@@ -75,9 +82,10 @@ namespace CTRPluginFramework
         File f;
         Options o;
         if (File::Open(f, kConfigFile, File::READ) != 0) return false;
-        bool ok = f.Read(&o, sizeof(o)) == 0 && o.magic == kMagic && o.version == kVersion;
+        bool ok = f.Read(&o, sizeof(o)) == 0 && o.magic == kMagic && (o.version == kVersion || o.version == 5);
         f.Close();
         if (!ok) return false;
+        if (o.version == 5) { o.version = kVersion; o.swap = 1; }
         for (int i = 0; i < N_SETTINGS; i++)
             if (!(o.v[i] >= kSettings[i].min && o.v[i] <= kSettings[i].max)) o.v[i] = kSettings[i].def;
         gOpt = o;
@@ -126,10 +134,10 @@ namespace CTRPluginFramework
         {"Draw only the map in view", &Options::areas, "With 3D: skips the parts of the map outside the picture, so busy towns run faster. Looks the same. Takes a few seconds to start working in a new place."},
         {"Leave out far NPCs", &Options::cull, "With 3D, only in scenes that are busy and actually running slowly."},
         {"Fade far NPCs", &Options::fade, "Instead of popping in and out."},
-        {"ZL shows every NPC", &Options::zl, "Hold ZL to temporarily show every NPC."},
         {"Timing bars", &Options::bars, "With 3D: CPU, GPU and frame time on the bottom screen, 4 pixels per millisecond."},
+        {"Switch 2D/3D: tap ZL twice", &Options::swap, "Tap ZL twice quickly while walking around to go from 3D to 2D or back, anywhere, not only at churches. You arrive at the matching spot, or the nearest one there is."},
     };
-    enum { T_TILT, T_NUDGE, T_INVERT, T_ORBIT, T_SKIP, T_CATCHUP, T_S3D, T_AREAS, T_CULL, T_FADE, T_ZL, T_BARS, N_TOGGLES };
+    enum { T_TILT, T_NUDGE, T_INVERT, T_ORBIT, T_SKIP, T_CATCHUP, T_S3D, T_AREAS, T_CULL, T_FADE, T_BARS, T_SWAP, N_TOGGLES };
     static MenuEntry *gToggle[N_TOGGLES], *gNumber[N_SETTINGS], *gFast, *gForward, *gZr;
 
     static void RefreshNames(void)
@@ -248,24 +256,28 @@ namespace CTRPluginFramework
         *s3d += NewNumber(S_CULL_DIST);
         *s3d += NewToggle(T_FADE);
         *s3d += NewNumber(S_CULL_FADE);
-        *s3d += NewToggle(T_ZL);
         *s3d += NewToggle(T_BARS);
         menu += s3d;
 
+        menu += NewToggle(T_SWAP);
         menu += new MenuEntry("Back to normal settings", nullptr, OnDefaults);
         RefreshNames();
     }
 
     int     main(void)
     {
-        PluginMenu *menu = new PluginMenu("Dragon Quest XI mods", 1, 2, 0,
-            "Camera tilt, fast battles, stereoscopic 3D and more for Dragon Quest XI with the World Tree Translation patch (v1).\nChanges take effect as soon as the menu is closed.");
+        PluginMenu *menu = new PluginMenu("Dragon Quest XI mods", 1, 4, 0,
+            "2D/3D switch, camera tilt, fast battles, stereoscopic 3D and more for Dragon Quest XI with the World Tree Translation patch (v1).\nChanges take effect as soon as the menu is closed.");
         menu->SynchronizeWithFrame(true);
         menu->ShowWelcomeMessage(false);
         if (gGameOk)
         {
             InitMenu(*menu);
             *menu += AreasBuild;
+            *menu += SwapMessages;
+#ifdef SWAP_TIMING
+            *menu += LogWrite;
+#endif
             OSD::Notify("DQ11 mods on. Select: menu");
         }
         else
@@ -284,4 +296,9 @@ void DQ_OnFrame(void)       // on the game's own thread, once per frame
         gPending = false;
         Apply();
     }
+#ifdef SWAP_TIMING
+    LogFrame();
+#endif
+    gCacheOn = gGameOk && gOpt.swap;
+    SwapFrame(gGameOk && gOpt.swap);
 }

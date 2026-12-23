@@ -26,9 +26,13 @@ CFLAGS		:=	$(ARCH) -Os -mword-relocations \
 
 CFLAGS		+=	$(INCLUDE) -D__3DS__
 
+ifeq ($(SWAPTIME),1)
+CFLAGS		+=	-DSWAP_TIMING
+endif
+
 CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++11
 
-ASFLAGS		:=	$(ARCH)
+ASFLAGS		:=	$(ARCH) -Wa,-I,$(TOPDIR)/Sources
 LDFLAGS		:= -T $(TOPDIR)/3gx.ld $(ARCH) -Os -Wl,--gc-sections,--strip-discarded,--strip-debug
 
 LIBS		:= -lctrpf -lctru
