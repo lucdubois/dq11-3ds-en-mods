@@ -1,5 +1,5 @@
 // Test on a computer of the part of the plugin that writes the patches (Sources/patch.hpp): see test/run.py.
-// usage: host <code.bin> <out.bin> <options>...   options = 14 digits (tilt nudge skip invert fast catchup s3d cull fade zl bars fast-forward orbit zr: 0 hold, 1 toggle, 2 off)
+// usage: host <code.bin> <out.bin> <options>...   options = 14 digits (tilt nudge skip invert fast catchup s3d cull fade swap bars fast-forward orbit zr: 0 hold, 1 toggle, 2 off)
 //        then the numbers; every set is applied in turn to the same memory, as the plugin does when options change.
 #include <cstdio>
 #include <cstdlib>
@@ -19,7 +19,7 @@ int main(int argc, char **argv)
     {
         Options o; SetDefaults(o);
         const char *d = argv[a];
-        u8 *fld[] = {&o.tilt, &o.nudge, &o.skipIntro, &o.invert, &o.fast, &o.catchup, &o.s3d, &o.cull, &o.fade, &o.zl, &o.bars, &o.ff, &o.orbit, &o.zr};
+        u8 *fld[] = {&o.tilt, &o.nudge, &o.skipIntro, &o.invert, &o.fast, &o.catchup, &o.s3d, &o.cull, &o.fade, &o.swap, &o.bars, &o.ff, &o.orbit, &o.zr};
         for (int i = 0; i < 14; i++) *fld[i] = d[i] - '0';
         for (int i = 0; i < N_SETTINGS; i++) o.v[i] = (float)atof(argv[a + 1 + i]);
         PutAllIn(o);

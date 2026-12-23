@@ -6,7 +6,8 @@ Code patches for the Nintendo 3DS version of *Dragon Quest XI: Sugisarishi Toki 
 ## Two ways to install
 
 The mods come in two forms. They are independent: neither needs the other, and you install only one of them.
-Both have the same features, except that drawing only the map in view (for smoother 3D) is in the plugin only.
+Both have the same features, except two that are in the plugin only: switching between 2D and 3D anywhere, and drawing
+only the map in view (for smoother 3D).
 
 | | [Option 1: plugin](#option-1-plugin-with-an-in-game-menu) | [Option 2: patch from the web builder](#option-2-patch-from-the-web-builder) |
 |---|---|---|
@@ -30,6 +31,19 @@ notices that the game is already patched and does nothing.
 - **Fast forward (ZR): hold, toggle or off.** Hold (the default) speeds the game up while ZR is held. Toggle: one
   press of ZR turns fast battles and fast-forward on, the next press turns them off. Off: ZR does nothing.
 
+**Switch between 2D and 3D anywhere (plugin only)**
+
+After the opening chapters the game only lets you change between its 2D and 3D modes at a church. With the plugin, tap ZL
+twice quickly while walking around: the game changes mode and puts you at the matching spot of the other map.
+
+- Tap ZL twice again without walking away and you are back exactly where you were.
+- In Heliodor, Cobblestone and the fields around them the spot comes from the game's own table. Elsewhere it is worked out
+  from the doors and people both maps share, so it can be a few steps off.
+- The 2D world map and the 3D fields are drawn very differently. The spot is worked out from the towns, caves and camps around
+  you, so it is the right area rather than the exact place.
+- It does nothing in battles, menus, conversations and cutscenes, or while riding. A few places exist in one mode only,
+  such as the past worlds of Tickington and small islands of the 2D world map; a message says so.
+
 **Battle camera (off unless you turn it on)**
 
 In battle the C-stick turns the camera around the enemies, and up and down lowers and raises it.
@@ -47,7 +61,7 @@ eye, so the 3D slider works.
     the camera. The picture stays the same, and it takes a few seconds to start working in a new place.
   - Catch-up keeps the game at normal speed when frames are slow. Without it a town at 20 fps plays at two thirds speed.
   - Far NPCs left out, but only in scenes that are heavy and actually running slowly.
-    They fade out between 26 and 30 units from the camera. Holding ZL can show them all. Off by default.
+    They fade out between 26 and 30 units from the camera. In the web builder's patch, holding ZL can show them all. Off by default.
 
   On a New 3DS, the first alone was enough to hold 30 frames per second in Heliodor. In Downtown Heliodor
   it took the first and the last together.
@@ -99,7 +113,7 @@ normal save.
 ## Building from source
 
 Nobody needs this to install the mods. This repository holds the tools that make the plugin and the web
-builder's data. It contains no game data.
+builder's data. It contains none of the game's files; `plugin/Sources/spots.dat` is a table of matching positions worked out from its maps.
 
 ### The patches
 

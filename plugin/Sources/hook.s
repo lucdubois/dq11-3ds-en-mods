@@ -13,6 +13,15 @@ DQ_FrameHook:
     ldr     pc, =0x10490c           @ the call that was replaced; it returns to the main loop
     .pool
 
+@ The game's own 'read this file' (0x56faac), whose first two instructions hold the jump to DQ_LoadFile (cache.hpp).
+    .global DQ_ReadFile
+    .type DQ_ReadFile, %function
+DQ_ReadFile:
+    push    {r4-r11, lr}
+    sub     sp, sp, #0x64
+    ldr     pc, =0x56fab4
+    .pool
+
 @ Called by 'queue' in place of 'alt'/'cull' (AreasPatch in areas.hpp): r4 = job list, r6 = jobs so far, s16, s17 = the right eye's
 @ matrix changes -> r0 = 0: go on with both eyes. That piece runs first; r6 grows by the jobs added here.
     .global DQ_ListHook
