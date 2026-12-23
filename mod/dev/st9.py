@@ -3,7 +3,7 @@ ST=busy or ST=close; a quiet state (ST=field) must come out untouched."""
 import os; os.environ['IPS']='data/cullp.ips'      # with the bars: there ZL switches it off, which gives the frame to compare with
 from st import *
 import cullsim, math
-LIM=15.0; FADE=12.0        # CULL_DIST, CULL_FADE in build.py
+import re; LIM,FADE=[float(re.search(r'^CULL_%s = ([\d.]+)'%k,open('../build.py').read(),re.M).group(1)) for k in ('DIST','FADE')]
 T=268111856//30
 def frame(zl=0,on=1,slow=0,d=T):
     # the switch's memory: on with the frame's own size as reference (stays on if the frame is heavy), or off with 'slow' slow frames so far

@@ -23,6 +23,7 @@ notices that the game is already patched and does nothing.
 **Standard features**
 
 - **Camera tilt.** The C-stick moves the camera up and down as well as left and right.
+  Tilted low, the camera moves closer to the hero instead of going under the ground.
 - **Springy nudge.** In cutscenes, battles and fixed-camera rooms the C-stick nudges the view, and it springs back when released.
 - **Skippable intro.** Hold Y to skip the opening movie of a new game.
 - **Fast-forward in battles.** Hold ZR in battle for double speed (3x or 4x on request).

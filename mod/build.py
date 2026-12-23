@@ -40,6 +40,7 @@ def asm(src):
 LOOK_UP = 25.0                      # max tilt up, away from the game's own angle
 LOOK_DOWN = 30.0                    # max tilt down
 ABS_TOP, ABS_BOTTOM = 12.0, -75.0   # never tilt past these absolute angles
+GROUND_GAP = 0.3                    # the free camera stays this far above the ground (game units; the hero is about 1.9 tall)
 DEADZONE = 0.30                     # so plain left/right pushes don't tilt
 SPEED = 0.45                        # fraction of the left/right turn speed
 CS_AMOUNT = 0.15                    # cutscenes/battles: max nudge, as a fraction of the shot's field of view
@@ -2388,6 +2389,136 @@ def toggle(code):
     h, old, target = TOGGLE_HOOK; assert struct.unpack_from('<I', code, h-BASE)[0] == old
     go = a + asm.labels['t_go']; struct.pack_into('<I', b, go - a, _b(go, target, 0))
     return [(a, bytes(b)), (h, struct.pack('<I', _b(h, a, 1)))]
+# ---- GROUND (part of the tilt): the free camera is pushed towards the hero when it would go under the ground ----
+# The game already pulls this camera in when a wall is behind the hero (0x440c64), but looks only at its own mesh for that (kind 1, *_vhit),
+# which has no ground on nearly every map: without the tilt the camera never got that low. So we ask the mesh the hero walks on (kind 0,
+# *_chit). Its test (0x2e7f08: ray -> hit; results in [0x7be318]: +0x28 distance, +0x3c the surface's direction, up part) finds surfaces
+# from their front only, so a hit on ground means: the camera passes down through it. The ray runs GROUND_GAP lower than the line from the
+# point looked at to the camera, so the camera stops that far above the ground. That mesh also has invisible walls: they are passed, up to
+# 4 rays. It often ends before the camera does, so the camera never goes lower than the hero's feet + GROUND_GAP either.
+# Only the finished view is changed (camera +0x68 position, +0x74 point looked at), not the camera's own position (+4): the game eases around
+# walls starting from that one. Going in is immediate, coming out goes 5/32 of the way per step. Free bytes of the camera at +0x172: distance
+# now * 1024, 0 = not held.
+# Code space: 0x3a1cec-0x3a1eb0 is a second copy of 0x29059c (452 bytes, nothing points inside); its first instruction now jumps there.
+GROUND = (0x3a1cf0, 0x3a1eb0, f'''        /* at the end of 0x440a74, in place of its 'add sp, sp, #0x28'. r4 = camera; r4-r6 and s16, s17 are free, the function restores them next */
+org:
+  push {{lr}}
+  sub sp, sp, #0x1c            /* ray: from, direction, length */
+  mov r0, sp
+  add r1, r4, #0x74
+  add r2, r4, #0x68
+  bl org + ({0x574044-0x3a1cf0:#x})        /* ray from r1 to r2 */
+  vldr s16, [sp, #0x18]        /* s16 = the distance the game wants, s17 = distance allowed */
+  vmov.f32 s17, s16
+  vldr s3, [r4, #0x14]         /* the hero's feet: the point the camera itself looks at is this much higher */
+  vldr s0, [r4, #0xc8]
+  vldr s1, [r4, #0xf8]
+  vsub.f32 s3, s3, s0
+  vsub.f32 s3, s3, s1
+  vldr s0, g_gap
+  vldr s1, [sp, #4]
+  vldr s2, [sp, #0x10]
+  vsub.f32 s1, s1, s0
+  vstr s1, [sp, #4]
+  vsub.f32 s3, s3, s1          /* feet, seen from the start of the ray */
+  vcmpe.f32 s2, #0
+  vmrs apsr_nzcv, fpscr
+  bpl g_rays                   /* the camera is higher than what it looks at */
+  vdiv.f32 s3, s3, s2
+  vcmpe.f32 s3, s17
+  vmrs apsr_nzcv, fpscr
+  vmovmi.f32 s17, s3
+g_rays:
+  vstr s17, [sp, #0x18]        /* what is left of the ray */
+  mov r5, #4
+  ldr r6, g_world
+  ldr r6, [r6]
+  cmp r6, #0
+  beq g_ease
+g_ray:
+  ldr r0, [sp, #0x18]
+  cmp r0, #0
+  ble g_ease
+  mov r0, r6
+  mov r1, sp
+  mov r2, #0
+  mov r3, #0
+  bl org + ({0x2e7f08-0x3a1cf0:#x})
+  cmp r0, #0
+  beq g_ease
+  vldr s7, [sp, #0x18]
+  vldr s0, [r6, #0x28]
+  vldr s1, [r6, #0x3c]
+  vldr s2, g_half
+  vcmpe.f32 s1, s2
+  vmrs apsr_nzcv, fpscr
+  bmi g_wall
+  vsub.f32 s7, s7, s0          /* ground: take off what is behind it */
+  vsub.f32 s17, s17, s7
+  b g_ease
+g_wall:                        /* go on behind it */
+  vldr s1, g_step
+  vadd.f32 s0, s0, s1
+  vsub.f32 s7, s7, s0
+  vldmia sp, {{s1-s6}}
+  vmla.f32 s1, s4, s0
+  vmla.f32 s2, s5, s0
+  vmla.f32 s3, s6, s0
+  vstmia sp, {{s1-s3}}
+  vstr s7, [sp, #0x18]
+  subs r5, r5, #1
+  bne g_ray
+g_ease:                        /* from here in whole numbers, 1024 = one unit */
+  vldr s0, g_unit
+  vmul.f32 s17, s17, s0
+  vmul.f32 s16, s16, s0
+  vcvt.u32.f32 s17, s17
+  vcvt.u32.f32 s16, s16
+  vmov r1, s17
+  vmov r2, s16
+  add r5, r4, #0x100
+  ldrh r0, [r5, #0x72]         /* the distance of the step before */
+  cmp r1, #0x330               /* 0.8: never into the hero's head */
+  movlo r1, #0x330
+  cmp r0, #0
+  beq g_in
+  subs r3, r1, r0              /* further than before: 5/32 of the way */
+  addgt r3, r3, r3, lsl #2
+  addgt r1, r0, r3, lsr #5
+g_in:
+  add r0, r1, #0x34
+  cmp r0, r2
+  movhs r1, #0                 /* nothing in the way */
+  bhs g_done
+  vmov s17, r1
+  vcvt.f32.u32 s17, s17
+  vdiv.f32 s17, s17, s0
+  add r0, r4, #0x74
+  vldmia r0, {{s1-s3}}
+  add r0, sp, #0xc
+  vldmia r0, {{s4-s6}}
+  vmla.f32 s1, s4, s17
+  vmla.f32 s2, s5, s17
+  vmla.f32 s3, s6, s17
+  add r0, r4, #0x68
+  vstmia r0, {{s1-s3}}
+g_done:
+  strh r1, [r5, #0x72]
+  add sp, sp, #0x1c
+  pop {{lr}}
+  add sp, sp, #0x28            /* the instruction we replaced */
+  bx lr
+g_world: .word 0x7be318
+g_gap: {F(GROUND_GAP)}
+g_half: {F(0.5)}
+g_step: {F(0.05)}
+g_unit: {F(1024)}
+''')
+def ground(code):
+    a, end, src = GROUND; b = asm(src); print(f'  ground: {a:#x}, {end-a-len(b)} bytes spare'); assert a + len(b) <= end
+    w = lambda x: struct.unpack_from('<I', code, x-BASE)[0]; assert (w(0x440c48), w(0x4439a0), w(a-4), w(0x29059c)) == (0xe28dd028, 0xe5c45170, 0xe92d40f0, 0xe92d40f0)
+    return [(a, b), (a-4, struct.pack('<I', _b(a-4, 0x29059c, 0))), (0x440c48, struct.pack('<I', _b(0x440c48, a, 1))),
+            (0x4439a0, struct.pack('<I', 0xe5845170))]      # constructor: clears the free bytes too (str instead of strb)
 def fast(code):
     a, end, src = FAST; b = asm(src); assert a + len(b) <= end; print(f'  fast battles: {a:#x}, {end-a-len(b)} bytes spare')
     assert struct.unpack_from('<2I', code, 0x1023a8-BASE) == (0xe5c04000, 0xe59f9424) and struct.unpack_from('<I', code, 0x19f8e8-BASE)[0] == 0xebfffadb
@@ -2419,6 +2550,7 @@ def main():
         if n in at: recs.append((a, struct.pack('<I', 0xeb000000 | ((at[n]-a-8) >> 2) & 0xffffff)))
     assert struct.unpack_from('<I', code, 0x44390c-BASE)[0] == 0xed840a43
     if 'tilt' not in off: recs.append((0x44390c, struct.pack('<I', 0xed848a43)))   # constructor: tilt = 0
+    if 'tilt' not in off: recs += ground(code)
     if BATTLE_SPEED > 1 and 'fast-battles' not in off: recs += fast(code)
     if CATCH_ON or FF_ON: recs += catchup(code)
     if '--zr-toggle' in sys.argv: recs += toggle(code)

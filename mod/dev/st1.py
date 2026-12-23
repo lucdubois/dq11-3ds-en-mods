@@ -55,7 +55,7 @@ def px(M,x,y,z):
 for name,dist in (('half the distance',D/2),('at the look-at point',D),('5x further',5*D),('look-at point',D0),('very far',1000*D)):
     l,r=px(ML,0.3,0.2,-dist),px(MR,0.3,0.2,-dist); print('   %-22s left x=%.2f right x=%.2f  shift %+.2f px'%(name,l,r,r-l))
 s=lambda d:px(MR,0.3,0.2,-d)-px(ML,0.3,0.2,-d)
-ck('look-at point sits at the screen surface',abs(s(D))<0.05); ck('far = behind the screen, near = in front',s(5*D)>0 and s(D/2)<0); ck('never more than 20 px for far',19.5<s(1000*D)<=20.01)
+ck('look-at point sits at the screen surface',abs(s(D))<0.05); ck('far = behind the screen, near = in front',s(5*D)>0 and s(D/2)<0); import re; FAR=200*float(re.search(r'^DEPTH = ([\d.]+)',open('../build.py').read(),re.M).group(1)); ck('far things shift by DEPTH (%g px) and never more'%FAR,.975*FAR<s(1000*D)<=FAR+.01)
 # presenting
 for sl,flag,mode,right in ((1.0,1,0x702,True),(1.0,0,0x702,False),(0.0,1,0x700,False)):
     u=mk(sl); u.mem_write(0x839ff0,bytes([9,flag])); u.mem_write(fm+0x1d,b'\x01'); bs=fm+4+12; lft=w(bs)

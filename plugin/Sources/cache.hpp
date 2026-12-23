@@ -10,6 +10,7 @@
     struct GameHeapCalls { void *a, *b; u8 *(*alloc)(GameHeap *, u32 size, u32 align, const char *path, u32 group); void *free; GameSlot *(*find)(GameHeap *, const char *path, u32 group); };
     struct GameHeap { const GameHeapCalls *calls; };
     struct FileGroup { GameHeap *heap; u32 bytes, count, more[7]; };       // of the loader, from +0x34
+    static int (*const DQ_Flush)(const void *at, u32 size) = (int (*)(const void *, u32))0x1193ac;     // the game's own
     extern "C" int DQ_ReadFile(u32 loader, GameFile *file);     // the game's own function (hook.s)
 
     struct Copy { u32 hash, size; u8 *at; };        // at: the path (0x40), then the file
@@ -74,9 +75,10 @@
         GameSlot *slot = *(u8 *)0x7ae5f6 ? g.heap->calls->find(g.heap, file->path, file->group) : nullptr;     // still in the game's own memory
         u8 *data;
         u32 size;
-        // (the flush: the graphics and sound chips read memory, not the processor's cache)
+        // (the flush: the graphics and sound chips read memory, not the processor's cache. It is the game's own, through the graphics
+        // service; Luma3DS's svcFlushDataCacheRange crashes the console when another core has another program's memory in place)
         if (slot) { data = slot->data; size = slot->size; }
-        else if (c && (data = g.heap->calls->alloc(g.heap, c->size, 0x80, file->path, file->group))) { size = c->size; memcpy(data, c->at + 0x40, size); svcFlushDataCacheRange(data, size); }
+        else if (c && (data = g.heap->calls->alloc(g.heap, c->size, 0x80, file->path, file->group))) { size = c->size; memcpy(data, c->at + 0x40, size); DQ_Flush(data, size); }
         else
         {
             int ok = DQ_ReadFile(loader, file);

@@ -31,10 +31,11 @@ def diff(x,y):
 ZR=0x20000; A=0x400
 g0,g1=G(bytes(o) if 0 else NEW),G(NEW)
 if ST!='bt':
-    old=build('../normal-backup/before-zr.ips'); a,b,c=G(old),G(NEW),G(NEW)
+    # the camera's ground check (gnd.py) leaves its last ray test in the game's collision workspace: taken out for the comparison with the old build
+    x=bytearray(NEW); x[0x340c48:0x340c4c]=o[0x340c48:0x340c4c]; old=build('../normal-backup/before-zr.ips'); a,b,c,h=G(old),G(bytes(x)),G(NEW),G(NEW)
     try:
-        for k in range(3): a.frame(); b.frame(); c.frame(ZR)
-        d=diff(a.mem(),b.mem()); e=[x for x in diff(a.mem(),c.mem()) if x!=RAW+0xc]; ck('outside battle: build changes nothing, ZR changes nothing',not d and not e)
+        for k in range(3): a.frame(); b.frame(); c.frame(ZR); h.frame()
+        d=diff(a.mem(),b.mem()); e=[x for x in diff(h.mem(),c.mem()) if x!=RAW+0xc]; ck('outside battle: build changes nothing, ZR changes nothing',not d and not e)
         if e: print([hex(x) for x in e[:20]])
     except UcError as e: print('   this state cannot be run here:',e)
 else:
