@@ -61,11 +61,14 @@ eye, so the 3D slider works.
   - Only the map in view is drawn (plugin only, on by default). The game always draws the whole map, also what is behind
     the camera. The picture stays the same, and it takes a few seconds to start working in a new place.
   - Catch-up keeps the game at normal speed when frames are slow. Without it a town at 20 fps plays at two thirds speed.
-  - Far NPCs left out, but only in scenes that are heavy and actually running slowly.
-    They fade out between 26 and 30 units from the camera. In the web builder's patch, holding ZL can show them all. Off by default.
+  - Far NPCs left out, but only in towns and dungeons that are heavy and actually running slowly. Never in cutscenes,
+    battles or out in the fields.
+    They fade out between 26 and 30 units from the camera. In the web builder's patch, holding ZL can show them all.
+    On by default in the plugin, off in the web builder.
 
   On a New 3DS, the first alone was enough to hold 30 frames per second in Heliodor. In Downtown Heliodor
   it took the first and the last together.
+- On the title screen the scenery stands behind the logo, and the paper a little behind the menu (plugin only).
 - With the slider at zero the game is drawn as usual.
 
 ## Option 1: plugin with an in-game menu

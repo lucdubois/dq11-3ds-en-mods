@@ -207,6 +207,7 @@ static u32 CutPart(const Part &p, const u32 *vb, u32 *out, u32 *end, u32 &drawn,
         l[0] += v[0];
         for (int i = 0; i < 4; i++) pl[k][i] = l[3] * R0[i] + l[2] * R1[i] + l[1] * R2[i];
         pl[k][0] += l[0] + 0.4f + (k == 0 && move > 0 ? move : 0.f) + (k == 1 && move < 0 ? -move : 0.f);
+        pl[k][0] += pl[k][3] * gCon[25][0] + pl[k][2] * gCon[26][0] + pl[k][1] * gCon[27][0];      // where the map stands: Hotto's is 3 units down
         for (int i = 0; i < 3; i++) len[k][i] = fabsf(pl[k][3 - i]);
     }
     u32 *o = out; u32 last = ~0u; drawn = 0;
@@ -281,7 +282,9 @@ extern "C" u32 DQ_Areas(u32 *list, u32 jobs, float turn, float move)            
                 if (p[0] == 12 && phys - 0x18000000u < 0x600000u && (b[1] & 0xffff) == 0x2b0 && (b[3] & 0xffff) == 0x25f && (b[7] & 0xffff) == 0x228)
                 {
                     const float *B0 = gCon[25], *B1 = gCon[26], *B2 = gCon[27], *W = gCon[89];
-                    const bool still = bones == 12 && B0[3] == 1.f && B1[2] == 1.f && B2[1] == 1.f && !B0[0] && !B1[0] && !B2[0] && W[1] == -1.f;
+                    // moved by any amount, but not turned or sized; not bent (c22) or blown up along its normals (c23)
+                    const bool still = bones == 12 && B0[3] == 1.f && B1[2] == 1.f && B2[1] == 1.f && !B0[1] && !B0[2] && !B1[1] && !B1[3] && !B2[2] && !B2[3] && W[1] == -1.f
+                        && !gCon[22][0] && !gCon[23][0];
                     if (still && b[6] % 3 == 0)                 // not a character, and no movement of its own
                     {
                         Part *q = FindPart(phys, b, calls, ncalls);

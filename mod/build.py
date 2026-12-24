@@ -1984,11 +1984,40 @@ CULL_PAD
 # With bytes alone, maps that run at 30 fps were culled too (seen on the console).
 # RAM (the 'alt' state, unused with 'cull'): 0x839fc8 bytes when switched on, 0x839fcc last swap time, 0x839fd0 slow frames in a row, 0x839fd5 on.
 # Code: 0x5b2100, in the second copy of 0x5b0430 (after the catch-up code and, with the bars, 'pcol').
+# Not at all in cutscenes and battles (people there are placed for the shot; a fixed camera can be far away) and outdoors (one sees far, and
+# monsters would vanish): the user's wish. Map numbers = places in the game's list of 1454 maps: 15-88 are the fields (f...), 1023-1029 the
+# world map (w...), the rest towns, dungeons and rooms.
 CGATE_N = 3
+CULL_OUT = ((15, 88), (1023, 1029))
 _settings(globals())
 CGATE = (0x5b2100, 0x5b22d8, f"""      /* r4 = job list -> r0 = 1: leave out far characters */
   push {{r4-r6, lr}}
   ldr r5, g_ram
+  ldr r0, g_app                /* only while the hero walks about or talks: */
+  ldr r0, [r0]
+  cmp r0, #0
+  ldrne r0, [r0, #8]           /* the manager */
+  cmpne r0, #0
+  beq g_none
+  ldrb r1, [r0, #0x3c]
+  cmp r1, #0                   /* 1 = battle, 2 = cutscene */
+  bne g_none
+  ldr r1, [r0, #0x74]
+  cmp r1, #0
+  beq g_none
+  ldrb r1, [r1, #0x6c]
+  cmp r1, #13                  /* the camera that follows the hero, or the one for conversations */
+  cmpne r1, #11
+  bne g_none
+  ldr r1, [r0, #0xb4]
+  cmp r1, #0
+  beq g_none
+  ldrh r1, [r1, #0x14]         /* the map's number */
+  sub r1, r1, #{CULL_OUT[0][0]}
+  cmp r1, #{CULL_OUT[0][1]-CULL_OUT[0][0]}
+  subhi r1, r1, #{CULL_OUT[1][0]-CULL_OUT[0][0]:#x}
+  cmphi r1, #{CULL_OUT[1][1]-CULL_OUT[1][0]}
+  bls g_field
   ldr r0, g_swap
   ldr r0, [r0]
   ldr r1, [r5, #4]
@@ -2028,6 +2057,13 @@ g_out:
   strb r1, [r5, #0xd]
   mov r0, r1
   pop {{r4-r6, pc}}
+g_field:                       /* outdoors: forget the town before */
+  mov r1, #0
+  strb r1, [r5, #0xd]
+g_none:                        /* a cutscene, a battle: as before afterwards */
+  mov r0, #0
+  pop {{r4-r6, pc}}
+g_app: .word 0x7be300
 g_ram: .word 0x839fc8
 g_swap: .word {0x834090+0x1e8:#x}
 g_t: .word {268111856//30}

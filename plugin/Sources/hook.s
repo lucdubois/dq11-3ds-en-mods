@@ -41,3 +41,22 @@ DQ_ListHook:
     mov     r0, #0
     pop     {r3, pc}
     .pool
+
+@ Called by 'queue' in place of 'depth' (TitlePatch in title.hpp): r4 = job list, r5 = frame manager, r7 -> "right picture is ready" -> r0, s16,
+@ s17 as from 'depth'. When that says "no 3D" the title screen may still get a right picture.
+    .global DQ_DepthHook
+    .type DQ_DepthHook, %function
+DQ_DepthHook:
+    push    {r3, lr}
+    ldr     ip, =DQ_DepthAt
+    ldr     ip, [ip]
+    blx     ip
+    cmp     r0, #0
+    popne   {r3, pc}
+    mov     r0, r4
+    mov     r1, r5
+    mov     r2, r7
+    bl      DQ_Title
+    mov     r0, #0
+    pop     {r3, pc}
+    .pool

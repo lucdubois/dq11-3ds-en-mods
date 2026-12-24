@@ -42,6 +42,12 @@ extern "C" const u8 kSpots[];
         for (u32 screen = 0; screen < 2; screen++) GAME(out ? 0x14a9ac : 0x14868c, void (*)(u32, u32, u32))(screen, frames, 1);
     }
 
+    static u32 FreeCamera(u32 mgr)  // the camera that follows the hero in 3D, 0 = another one is on (2D, rooms with a fixed camera)
+    {
+        u32 cams = Word(mgr + 0x74);
+        return cams && *(u8 *)(cams + 0x6c) == 13 ? Word(cams + 0x40) : 0;
+    }
+
     static bool FadeDone(void) { return GAME(0x1659e8, int (*)(u32))(0) && GAME(0x1659e8, int (*)(u32))(1); }
 
     // The game looks at what it is loading once per frame, and holds frames to 30 per second (at least 25 ms after the last picture, then
@@ -66,6 +72,10 @@ extern "C" const u8 kSpots[];
         static Place to;
         static JumpRequest req;
         static u64 since;
+        static float angle, facing[3];  // where the camera and the hero looked in 3D when it was last left
+        static u8 facing2D;             // the same for the hero, as sent to 2D
+        static bool hadAngle = false;
+        static s8 aim = 0;              // on arrival the camera goes: 1 = behind the hero, 2 = to 'angle'
         u32 mgr = Manager();
         if (state != SW_IDLE)
         {
@@ -99,6 +109,10 @@ extern "C" const u8 kSpots[];
             {
                 Hurry(false);
                 state = SW_ARRIVE; wait = 0;
+                // the game doesn't set the camera's angle after such a jump: what is left of the last view was turned round every other time
+                u32 cam = aim ? FreeCamera(mgr) : 0;
+                if (cam && aim == 2) GAME(0x442cd0, void (*)(u32, u32, float))(cam, 1, angle);
+                else if (cam) GAME(0x4424c0, void (*)(u32, u32))(cam, 1);
             }
             if (state == SW_ARRIVE && (!FadeDone() || wait > 3))
             {
@@ -134,6 +148,10 @@ extern "C" const u8 kSpots[];
             GAME(0x634418, void (*)(float *, u32))(d, world);
             req.dir2D = fabsf(d[0]) > fabsf(d[2]) ? (d[0] > 0 ? 2 : 6) : d[2] > 0 ? 4 : 0;
             req.dir[2] = 1;
+            u32 cam = FreeCamera(mgr);
+            memcpy(facing, d, sizeof(d)); facing2D = req.dir2D;
+            hadAngle = cam != 0;
+            if (cam) angle = *(float *)(cam + 0x118);
         }
         else
         {
@@ -149,6 +167,8 @@ extern "C" const u8 kSpots[];
             (p.mode ? Away3D(p, there.x, there.y, there.z) < 4.0f : there.layer == p.layer && there.floor == p.floor && (there.cx - p.cx) * (there.cx - p.cx) + (there.cy - p.cy) * (there.cy - p.cy) <= 9);
         if (back) { to = from; to.locator = 255; }
         else if (!FindPlace(kSpots, p, to)) { gSwapMessage = MSG_NO_PLACE; return; }
+        aim = to.mode ? (back && hadAngle ? 2 : 1) : 0;
+        if (to.mode && back && req.dir2D == facing2D) memcpy(req.dir, facing, sizeof(facing));     // he hasn't turned in 2D: exactly as he stood
         from = p; there = to;
         there.locator = 1;                      // 1 = a switch was made (for a numbered entrance the table has its position too)
         req.one = 1; req.map = to.map; req.locator = to.locator; req.type = 255; req.all = 0x0fffffff;

@@ -32,7 +32,7 @@
         o.magic = kMagic; o.version = kVersion;
         o.tilt = o.nudge = o.skipIntro = 1;
         o.fast = DEFAULT_SPEED;
-        o.catchup = o.s3d = o.fade = o.swap = o.areas = 1;    // far NPCs are all drawn unless chosen otherwise
+        o.catchup = o.s3d = o.cull = o.fade = o.swap = o.areas = 1;
         o.ff = 1;                                   // the battle camera (orbit) is off unless chosen
         for (int i = 0; i < N_SETTINGS; i++) o.v[i] = kSettings[i].def;
     }

@@ -24,6 +24,7 @@ namespace CTRPluginFramework
     static bool gGameOk = false;
 
 #include "areas.hpp"
+#include "title.hpp"
 #include "switch.hpp"
 #include "swap.hpp"
 #include "cache.hpp"
@@ -39,6 +40,7 @@ namespace CTRPluginFramework
         lastToggle = gOpt.zr;
         PutAllIn(gOpt);
         if (gOpt.s3d && gOpt.areas) AreasPatch();
+        if (gOpt.s3d) TitlePatch();
         svcFlushEntireDataCache();
         svcInvalidateEntireInstructionCache();
     }
@@ -132,7 +134,7 @@ namespace CTRPluginFramework
         {"Maintain game speed on slowdowns", &Options::catchup, "The game slows down when it cannot keep 30 frames per second. With this it stays at normal speed, with less smooth motion."},
         {"3D slider works", &Options::s3d, "New 3DS only. Draws a second picture for the right eye. Busy towns drop to 20 frames per second."},
         {"Draw only the map in view", &Options::areas, "With 3D: skips the parts of the map outside the picture, so busy towns run faster. Looks the same. Takes a few seconds to start working in a new place."},
-        {"Leave out far NPCs", &Options::cull, "With 3D, only in scenes that are busy and actually running slowly."},
+        {"Leave out far NPCs", &Options::cull, "With 3D, only in towns and dungeons that are busy and actually running slowly. Never in cutscenes, battles or out in the fields."},
         {"Fade far NPCs", &Options::fade, "Instead of popping in and out."},
         {"Timing bars", &Options::bars, "With 3D: CPU, GPU and frame time on the bottom screen, 4 pixels per millisecond."},
         {"Switch 2D/3D: tap ZL twice", &Options::swap, "Tap ZL twice quickly while walking around to go from 3D to 2D or back, anywhere, not only at churches. You arrive at the matching spot, or the nearest one there is."},
@@ -266,7 +268,7 @@ namespace CTRPluginFramework
 
     int     main(void)
     {
-        PluginMenu *menu = new PluginMenu("Dragon Quest XI mods", 1, 3, 2,
+        PluginMenu *menu = new PluginMenu("Dragon Quest XI mods", 1, 4, 0,
             "2D/3D switch, camera tilt, fast battles, stereoscopic 3D and more for Dragon Quest XI with the World Tree Translation patch (v1).\nChanges take effect as soon as the menu is closed.");
         menu->SynchronizeWithFrame(true);
         menu->ShowWelcomeMessage(false);
