@@ -8,7 +8,7 @@ f=open(rom,'rb'); game=0x4000
 if rom.lower().endswith('.cia'):     # header, certificates, ticket, title data (each padded to 64), then the game
     h=struct.unpack('<IHHIIIIQ',f.read(0x20)); pad=lambda x:(x+63)&~63; game=pad(h[0])+pad(h[3])+pad(h[4])+pad(h[5])
 f.seek(game+0x2c00+0x200); d=f.read(0x6c3000); open('data/code.bin','wb').write(d)
-for out,opt in (('code',[]),('chk',[]),('inv',['--invert']),('stereo',['--stereo']),('profile',['--profile']),('reproj',['--reproj']),('cull',['--cull']),('cullp',['--cull','--profile']),('catch',['--stereo','--both','--catchup']),('cullcatchp',['--cull','--profile','--catchup']),('cullcatch',['--cull','--catchup']),('catchp',['--profile','--both','--catchup']),('tog',['--zr-toggle'])): subprocess.run([sys.executable,'../build.py','data/code.bin',f'data/{out}.ips']+opt,check=True,stdout=subprocess.DEVNULL)
+for out,opt in (('code',[]),('chk',[]),('inv',['--invert']),('stereo',['--stereo']),('profile',['--profile']),('reproj',['--reproj','--no-tilt','--no-fast-forward']),('cull',['--cull']),('cullp',['--cull','--profile']),('catch',['--stereo','--both','--catchup']),('cullcatchp',['--cull','--profile','--catchup']),('cullcatch',['--cull','--catchup']),('catchp',['--profile','--both','--catchup']),('tog',['--zr-toggle'])): subprocess.run([sys.executable,'../build.py','data/code.bin',f'data/{out}.ips']+opt,check=True,stdout=subprocess.DEVNULL)
 c=bytearray(d); b=open('data/code.ips','rb').read(); i=5
 while i<len(b)-3:
     a=int.from_bytes(b[i:i+3],'big'); n=int.from_bytes(b[i+3:i+5],'big'); c[a:a+n]=b[i+5:i+5+n]; i+=5+n

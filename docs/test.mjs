@@ -27,7 +27,7 @@ const codeFile = path.join(tmp, 'code.bin'); fs.writeFileSync(codeFile, code);
 let seed = 12345; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
 function flags(o) {
   const f = [];
-  if (!o.tilt) f.push('--no-tilt'); if (!o.nudge) f.push('--no-nudge'); if (!o.skipIntro) f.push('--no-skip-intro');
+  if (!o.tilt) f.push('--no-tilt'); if (!o.nudge) f.push('--no-nudge');
   if (o.fastSpeed) f.push('BATTLE_SPEED=' + o.fastSpeed); else f.push('--no-fast-battles');
   if (o.mode === 'alt') f.push('--stereo'); if (o.mode === 'both') f.push('--stereo', '--both'); if (o.mode === 'cull') f.push('--cull'); if (o.mode === 'cullzl') f.push('--cull', '--zl');
   if (o.bars && o.mode !== 'none') f.push('--profile'); if (o.catchup) f.push('--catchup'); if (!o.fastForward) f.push('--no-fast-forward'); if (o.invert) f.push('--invert'); if (o.orbit) f.push('--orbit'); if (o.zrToggle) f.push('--zr-toggle');
@@ -35,9 +35,9 @@ function flags(o) {
   return f;
 }
 const cases = [];
-for (const tilt of [1, 0]) for (const nudge of [1, 0]) for (const skipIntro of [1, 0]) for (const fastSpeed of [0, ...data.speeds])
+for (const tilt of [1, 0]) for (const nudge of [1, 0]) for (const fastSpeed of [0, ...data.speeds])
   for (const mode of ['none', 'both', 'cull', 'cullzl', 'alt']) for (const bars of mode === 'none' ? [0] : [0, 1]) for (const catchup of [0, 1]) {
-    const o = { tilt, nudge, skipIntro, fastSpeed, mode, bars, catchup };
+    const o = { tilt, nudge, fastSpeed, mode, bars, catchup };
     cases.push({ ...o, invert: false, orbit: rnd() < 0.5, fastForward: rnd() < 0.5, zrToggle: rnd() < 0.5, values: {} });   // the defaults
     const values = {};
     for (const [n, s] of Object.entries(data.settings)) values[n] = Math.round((s.min + rnd() * (s.max - s.min)) / s.step) * s.step;

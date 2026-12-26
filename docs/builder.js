@@ -1,5 +1,5 @@
 // Puts a code.ips together from the pieces in data.js (made by mod/mkweb.py). Used by index.html and by test.mjs.
-// options: { tilt, nudge, orbit, skipIntro, invert, bars, catchup, zrToggle: true/false, fastSpeed: 0 (off) or a speed from data.speeds,
+// options: { tilt, nudge, orbit, invert, bars, catchup, zrToggle: true/false, fastSpeed: 0 (off) or a speed from data.speeds,
 //            mode: 'none' | 'both' | 'cull' | 'alt', values: { SETTING: number, ... } }
 (function (root) {
   'use strict';
@@ -27,7 +27,7 @@
     const bit = (x) => (x ? '1' : '0');
     const mode = o.mode || 'none';
     return {
-      std: bit(o.tilt) + bit(o.nudge) + bit(o.skipIntro),
+      std: bit(o.tilt) + bit(o.nudge),
       fast: String(o.fastSpeed || 0),
       orbit: bit(o.orbit),
       toggle: bit(o.zrToggle),

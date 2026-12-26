@@ -1,5 +1,8 @@
-import struct
+import struct,gc
 from unicorn import *
+_init=Uc.__init__
+def _init_gc(self,*a,**k): gc.collect(); _init(self,*a,**k)     # an old machine (120 MB) is only freed by the collector: without this a test takes 6-16 GB
+Uc.__init__=_init_gc
 from unicorn.arm_const import *
 B=0x100000
 def mk(code='data/code.bin'):

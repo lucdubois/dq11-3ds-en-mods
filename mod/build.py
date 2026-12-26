@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Builds code.ips for Dragon Quest XI (3DS, English-patched ROM): C-stick up/down camera tilt, elastic C-stick nudge in cutscenes, battles and
-fixed-camera rooms, skippable new-game prologue movie, ZR = faster battles; optionally a battle camera and stereoscopic 3D for a real New 3DS.
+fixed-camera rooms, ZR = faster battles; optionally a battle camera and stereoscopic 3D for a real New 3DS.
+Works on the game with v1 or v1.1 of the World Tree Translation: the patch is the same for both.
 usage: build.py <game.3ds or game.cia (decrypted), or code.bin> <out.ips> [options] [NAME=value ...]      (needs clang)
-  --no-tilt  --no-nudge  --no-skip-intro  --no-fast-battles  --no-fast-forward     leave a feature out
+  --no-tilt  --no-nudge  --no-fast-battles  --no-fast-forward     leave a feature out
   --zr-toggle                                                   ZR switches the speed-up on and off (one press each) instead of having to be held
   --orbit                                                       battle camera: C-stick turns around the enemies, circle pad zooms (see ORBIT)
   --invert                                                      tilt, nudge and battle camera up/down swapped
@@ -64,9 +65,11 @@ ALT_MAX = 24.0                      # --stereo: no slide beyond this many pixels
 CUT_DIST = 4.0                      # --stereo: assumed look-at distance in cutscenes (their actors stand around 3.5)
 _settings(globals())
 # The game's code ends at 0x72403c. When the game has a 'romfs' folder on the SD card (another mod's files), Luma3DS puts its own
-# file loader there (0x11c bytes), over whatever a code.ips wrote. So our block starts after it, and 'input', which no longer fits
-# before the translation's code (0x7243c0), goes after the catch-up code in the second copy of 0x5b0430 (see CATCH).
-BASE, CAVE, INPUT_AT, COPY_END = 0x100000, 0x724180, 0x5b1ecc, 0x5b2000
+# file loader there (0x11c bytes), over whatever a code.ips wrote. So our block starts after it. It ends where the translation's code starts:
+# 0x7243c0 in v1, 0x7242c0 in v1.1 (which ends at 0x724fd0, v1 at 0x724fbc). The small pieces and TOGGLE are there. 'input' goes after the
+# catch-up code in the second copy of 0x5b0430 (see CATCH), 'elastic' in a second copy of 0x29059c: 0x21b52c-0x21b6f0, the same 452 bytes,
+# reached only through the table entry 0x75be24; its first instruction now jumps to the first copy. (GROUND has the third copy.)
+BASE, CAVE, CAVE_END, INPUT_AT, COPY_END, ELASTIC_AT, ELASTIC_END = 0x100000, 0x724180, 0x7242c0, 0x5b1ecc, 0x5b2000, 0x21b530, 0x21b6f0
 inv = -1.0 if '--invert' in sys.argv else 1.0
 F = lambda x: '.word 0x%08x' % struct.unpack('<I', struct.pack('<f', x))[0]
 # camera object: +0x100 pitch, +0x108 target pitch, +0x10c (unused by game) = our tilt, +0x11c target yaw, +0x170 mode: 0 fixed pitch, 1/2 pitch follows a path
@@ -191,15 +194,6 @@ c_down: {F(-LOOK_DOWN)}
   vsub.f32 s16, s16, s17
   bx lr
 '''}
-# The game only offers its "hold Y to skip" prompt for cutscenes already seen in this save.
-# Cutscene 0 (a_010_cs_010 = MOVIE_002, the new-game prologue) is now always offered it.
-SRC['skipintro'] = '''            /* r0 = cutscene config: u16 id, +4 = skippable */
-  ldrh r1, [r0]
-  ldrb r0, [r0, #4]
-  cmp r1, #0
-  moveq r0, #1
-  bx lr
-'''
 # In-engine cutscenes, 3D battles and rooms with a fixed camera: turn the finished view a little towards the C-stick, on a spring. The animated
 # camera itself is never changed: the manager copies it to +0xb0 anew every frame, just before this.
 SRC['elastic'] = f'''              /* r4 = camera manager, r1 = r4+0xb0: pos, target, up, fov. r0 = fov */
@@ -315,7 +309,6 @@ e_tiny: {F(1e-9)}
 '''
 HOOKS = [  # address, original word, target
     (0x2aee40, 0xe5810024, 'elastic'),
-    (0x17c950, 0xe5d00004, 'skipintro'),
  (0x442208, 0xed950a47, 'input'), (0x442168, 0xe1a0000d, 'recenter'),
  (0x441b5c, 0xed900a00, 'pitch'), (0x441ba4, 0xe5900000, 'pitch'), (0x441cd4, 0xee700ac0, 'rail'),
  (0x441a58, 0xe5940108, 'setparam'), (0x442294, 0xed908a40, 'save')]
@@ -2403,9 +2396,9 @@ def orbit(code):
 # ZR toggle (--zr-toggle): one press of ZR switches the speed-up (fast battles, fast-forward) on, the next one off. Done where the game reads the
 # buttons from the hardware, once per frame (0x108a00 -> 0x10e8d0(pad + 4, held, newly pressed, released)): while it is on, ZR counts as held,
 # while it is off, as not held. So the speed-up code itself is unchanged. The game never uses ZR. RAM 0x839fc6 bit 0 = on (the translation's
-# last buffer ends there). Code: 48 bytes after the translation's code, at the end of the text page.
+# last buffer ends there). Code: in the block before the translation's code (see CAVE), after the tilt's pieces.
 TOGGLE_HOOK = (0x108be8, 0xeb001738, 0x10e8d0)       # bl 0x10e8d0: r0 = pad + 4, r1 held, r2 newly pressed, r3 released
-TOGGLE = (0x724fc0, 0x724ff0, """
+TOGGLE = (0x724200, 0x724230, """
   push {r4}
   ldr ip, t_state
   ldrb r4, [ip]
@@ -2572,15 +2565,18 @@ def main():
     recs, at, pos = [], {}, CAVE
     assert struct.unpack_from('<I', code, 0x5b1d40-BASE)[0] == 0xe92d41f0
     recs.append((0x5b1d40, struct.pack('<I', 0xea000000 | ((0x5b0430-0x5b1d40-8) >> 2) & 0xffffff)))   # in every build: the second copy of 0x5b0430 goes to the first, which frees its body
-    off = {f for f in ('tilt', 'nudge', 'skip-intro', 'fast-battles') if '--no-' + f in sys.argv}
-    part = lambda n: 'nudge' if n == 'elastic' else 'skip-intro' if n == 'skipintro' else 'tilt'
+    off = {f for f in ('tilt', 'nudge', 'fast-battles') if '--no-' + f in sys.argv}
+    part = lambda n: 'nudge' if n == 'elastic' else 'tilt'
     for n, s in SRC.items():
         if part(n) in off: continue
         b = asm(s)
         if n == 'input': assert INPUT_AT + len(b) <= COPY_END and '--reproj' not in sys.argv; at[n] = INPUT_AT; recs.append((INPUT_AT, b)); continue
+        if n == 'elastic':
+            assert ELASTIC_AT + len(b) <= ELASTIC_END and struct.unpack_from('<I', code, ELASTIC_AT-4-BASE)[0] == struct.unpack_from('<I', code, 0x29059c-BASE)[0] == 0xe92d40f0
+            at[n] = ELASTIC_AT; recs += [(ELASTIC_AT-4, struct.pack('<I', _b(ELASTIC_AT-4, 0x29059c, 0))), (ELASTIC_AT, b)]; continue
         at[n] = pos; recs.append((pos, b)); pos += len(b)
-    assert pos <= 0x7243c0
-    assert not any(code[CAVE-BASE:pos-BASE]), 'code cave not empty - different game version?'
+    assert pos <= TOGGLE[0]
+    assert not any(code[CAVE-BASE:CAVE_END-BASE]), 'code cave not empty - different game version?'
     for a, old, n in HOOKS:
         assert struct.unpack_from('<I', code, a-BASE)[0] == old, hex(a)
         if n in at: recs.append((a, struct.pack('<I', 0xeb000000 | ((at[n]-a-8) >> 2) & 0xffffff)))

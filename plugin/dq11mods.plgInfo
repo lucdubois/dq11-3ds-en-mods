@@ -3,7 +3,7 @@ Author: dq11-3ds-en-mods
 Version:
     Major: 1
     Minor: 4
-    Revision: 0
+    Revision: 1
 
 Targets:
     - 0x00199200
@@ -13,7 +13,7 @@ Title: Dragon Quest XI mods
 Summary: 2D/3D switch, camera tilt, fast battles, stereoscopic 3D and more, switchable while playing
 
 Description: |
-  For Dragon Quest XI (3DS) with v1 of the World Tree Translation English patch.
+  For Dragon Quest XI (3DS) with v1 or v1.1 of the World Tree Translation English patch.
   Press Select to open the menu. Do not use together with the code.ips of the same mods.
 
 Compatibility: Any

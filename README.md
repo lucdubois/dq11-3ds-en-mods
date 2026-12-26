@@ -1,7 +1,7 @@
 # Dragon Quest XI (3DS) mods
 
 Code patches for the Nintendo 3DS version of *Dragon Quest XI: Sugisarishi Toki o Motomete*, built against the
-[English fan translation by World Tree Translation](https://world-tree-translation.github.io/DragonQuestXI3DSTranslation/) (v1). They run on a New 3DS with Luma3DS and in the Azahar emulator.
+[English fan translation by World Tree Translation](https://world-tree-translation.github.io/DragonQuestXI3DSTranslation/) (v1 and v1.1). They run on a New 3DS with Luma3DS and in the Azahar emulator.
 
 ## Two ways to install
 
@@ -25,7 +25,6 @@ notices that the game is already patched and does nothing.
 - **Camera tilt.** The C-stick moves the camera up and down as well as left and right.
   Tilted low, the camera moves closer to the hero instead of going under the ground.
 - **Springy nudge.** In cutscenes, battles and fixed-camera rooms the C-stick nudges the view, and it springs back when released.
-- **Skippable intro.** Hold Y to skip the opening movie of a new game.
 - **Fast-forward in battles.** Hold ZR in battle for double speed (3x or 4x on request).
 - **Fast-forward elsewhere.** Hold ZR outside battles to run the game 2x faster (3x or 4x on request):
   walking around, menus, conversations and cutscenes. Music and pre-rendered movies keep their speed.
@@ -82,7 +81,7 @@ A 3GX plugin that writes the patches into the running game, so options can be ch
 3. Luma3DS: open the Rosalina menu (L + Down + Select by default) and turn on "Plugin Loader".
    Azahar: turn on "Enable 3GX plugin loader" in the system settings.
 4. If you used option 2 before, remove its `code.ips`. The plugin checks the game's code before touching it, and
-   does nothing if a patch is already applied or the game is another version.
+   does nothing if a patch is already applied or the game is another version. It works with v1 and v1.1 of the translation.
 
 **Using the menu**
 
@@ -100,6 +99,7 @@ in the game.
 
 Open the [web builder](https://lucdubois.github.io/dq11-3ds-en-mods/), select the features you want and download
 `code.ips`. Everything happens in the page: no game data is needed and nothing is uploaded.
+The same `code.ips` works with v1 and v1.1 of the translation.
 
 **Installing on a New 3DS with Luma3DS**
 
@@ -125,10 +125,10 @@ Both the plugin and the web builder's data are made from `mod/build.py`, which n
 
 - Python 3
 - `clang` with ARM support (the patch code is assembled with `clang -target armv6k-none-eabi`)
-- A decrypted `.3ds` or `.cia` of the game with v1 of the World Tree Translation English patch applied
+- A decrypted `.3ds` or `.cia` of the game with v1 or v1.1 of the World Tree Translation English patch applied
 
 The build checks the bytes it replaces and stops if they don't match, so it will not silently produce a broken
-patch for another version of the game. Only the ROM with v1 of the translation has been tried.
+patch for another version of the game. Only the ROMs with v1 and v1.1 of the translation have been tried.
 
 It can also make a `code.ips` directly:
 
@@ -138,8 +138,8 @@ python3 mod/build.py <game.3ds or game.cia> code.ips [options]
 
 | Options | Result |
 |---|---|
-| none | Standard build: tilt, nudge, intro skip, fast battles, fast-forward |
-| `--no-tilt` `--no-nudge` `--no-skip-intro` `--no-fast-battles` `--no-fast-forward` | Leave a feature out |
+| none | Standard build: tilt, nudge, fast battles, fast-forward |
+| `--no-tilt` `--no-nudge` `--no-fast-battles` `--no-fast-forward` | Leave a feature out |
 | `--invert` | Tilt, nudge and battle camera up/down swapped |
 | `--orbit` | Battle camera: C-stick turns around the enemies, circle pad zooms |
 | `--zr-toggle` | ZR switches the fast-forward on and off (one press each) instead of being held |
@@ -168,8 +168,8 @@ It needs devkitARM with libctru, plus CTRPluginFramework's library and
 [3gxtool](https://gitlab.com/thepixellizeross/3gxtool), both built from source.
 
 ```
-python3 mod/mkweb.py <game.3ds or game.cia>      # docs/data.js, as for the web builder
-python3 mod/mkplugin.py <game.3ds or game.cia>   # plugin/Sources/patches.inc from docs/data.js
+python3 mod/mkweb.py <game v1> <game v1.1>       # docs/data.js, as for the web builder (each a .3ds or .cia)
+python3 mod/mkplugin.py <game v1> <game v1.1>    # plugin/Sources/patches.inc from docs/data.js
 cd plugin && make CTRPFLIB=<ctrpluginframework>/Library    # with 3gxtool in the PATH
 python3 plugin/test/run.py <game.3ds or game.cia>          # from the top folder: the patch writer, compared with build.py
 ```
@@ -186,6 +186,7 @@ python3 plugin/test/run.py <game.3ds or game.cia>          # from the top folder
 `plugin/Sources/areas.hpp` draws only the map in view. It is part of the plugin itself, not of the patches made by `mod/build.py`.
 
 `plugin/Sources/patches.inc` and `docs/data.js` are generated and committed, like the web builder's data.
+Give both scripts every version of the translation to support, in the same order: `mkweb.py` stops if the patch is not the same for all of them.
 
 ### Tests and tools
 

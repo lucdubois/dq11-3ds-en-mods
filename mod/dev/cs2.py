@@ -1,4 +1,5 @@
 import struct,os
+import emu     # frees old machines, see there
 ST=os.environ.get('ST','cs')
 m=open('state/%s.bin'%ST,'rb').read(); o=open('data/code.bin','rb').read()
 _k=o[0x200400:0x200460]; _i=[]; _p=m.find(_k)

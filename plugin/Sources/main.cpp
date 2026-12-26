@@ -112,8 +112,13 @@ namespace CTRPluginFramework
         SetDefaults(gOpt);
         if ((u32)Process::GetTitleID() != 0x00199200) return;
         Process::ProtectMemory(0x100000, 0x1000);       // makes the whole game writable
+        u32 fits = (1u << N_VERSIONS) - 1;              // the versions of the translation this game can still be
         for (u32 i = 0; i < sizeof(kCheck) / sizeof(kCheck[0]); i++)
-            if (Crc32((const u8 *)kCheck[i][0], kCheck[i][1]) != kCheck[i][2]) return;
+        {
+            const u32 crc = Crc32((const u8 *)kCheck[i][0], kCheck[i][1]);
+            for (u32 n = 0; n < N_VERSIONS; n++) if (crc != kCheck[i][2 + n]) fits &= ~(1u << n);
+        }
+        if (!fits) return;
         gGameOk = true;
         LoadOptions();
         InstallFrameHook();
@@ -130,7 +135,6 @@ namespace CTRPluginFramework
         {"Springy nudge", &Options::nudge, "Where the camera is fixed (cutscenes, some rooms, battles if the battle camera is off), the C-stick nudges the view and it springs back."},
         {"Invert up and down", &Options::invert, "For the tilt, the nudge and the battle camera."},
         {"Battle camera", &Options::orbit, "In battle the C-stick turns the camera around the enemies, and the circle pad up and down zooms in and out on a spring. Battle menus are then used with the d-pad only."},
-        {"Skippable intro", &Options::skipIntro, "Hold Y to skip the opening movie of a new game."},
         {"Maintain game speed on slowdowns", &Options::catchup, "The game slows down when it cannot keep 30 frames per second. With this it stays at normal speed, with less smooth motion."},
         {"3D slider works", &Options::s3d, "New 3DS only. Draws a second picture for the right eye. Busy towns drop to 20 frames per second."},
         {"Draw only the map in view", &Options::areas, "With 3D: skips the parts of the map outside the picture, so busy towns run faster. Looks the same. Takes a few seconds to start working in a new place."},
@@ -139,7 +143,7 @@ namespace CTRPluginFramework
         {"Timing bars", &Options::bars, "With 3D: CPU, GPU and frame time on the bottom screen, 4 pixels per millisecond."},
         {"Switch 2D/3D: tap ZL twice", &Options::swap, "Tap ZL twice quickly while walking around to go from 3D to 2D or back, anywhere, not only at churches. You arrive at the matching spot, or the nearest one there is."},
     };
-    enum { T_TILT, T_NUDGE, T_INVERT, T_ORBIT, T_SKIP, T_CATCHUP, T_S3D, T_AREAS, T_CULL, T_FADE, T_BARS, T_SWAP, N_TOGGLES };
+    enum { T_TILT, T_NUDGE, T_INVERT, T_ORBIT, T_CATCHUP, T_S3D, T_AREAS, T_CULL, T_FADE, T_BARS, T_SWAP, N_TOGGLES };
     static MenuEntry *gToggle[N_TOGGLES], *gNumber[N_SETTINGS], *gFast, *gForward, *gZr;
 
     static void RefreshNames(void)
@@ -247,7 +251,6 @@ namespace CTRPluginFramework
         gForward = new MenuEntry("Fast-forward elsewhere", nullptr, OnForward, "Speed outside battles: walking around, menus, conversations and cutscenes. Music and movies keep their speed. Press A here to change the speed or turn it off.");
         *speed += gForward;
         *speed += NewToggle(T_CATCHUP);
-        *speed += NewToggle(T_SKIP);
         menu += speed;
 
         MenuFolder *s3d = new MenuFolder("Stereoscopic 3D", "New 3DS only.");
@@ -268,8 +271,8 @@ namespace CTRPluginFramework
 
     int     main(void)
     {
-        PluginMenu *menu = new PluginMenu("Dragon Quest XI mods", 1, 4, 0,
-            "2D/3D switch, camera tilt, fast battles, stereoscopic 3D and more for Dragon Quest XI with the World Tree Translation patch (v1).\nChanges take effect as soon as the menu is closed.");
+        PluginMenu *menu = new PluginMenu("Dragon Quest XI mods", 1, 4, 1,
+            "2D/3D switch, camera tilt, fast battles, stereoscopic 3D and more for Dragon Quest XI with the World Tree Translation patch (v1 or v1.1).\nChanges take effect as soon as the menu is closed.");
         menu->SynchronizeWithFrame(true);
         menu->ShowWelcomeMessage(false);
         if (gGameOk)

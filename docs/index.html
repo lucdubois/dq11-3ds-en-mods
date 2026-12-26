@@ -37,7 +37,7 @@
 <body>
 <main>
   <h1>Dragon Quest XI (3DS) mod builder</h1>
-  <p class="lead">Pick what you want, then download a <code>code.ips</code> patch for the English fan translation (World Tree Translation, v1) of the Nintendo 3DS game. Everything happens in this page: no game data is needed and nothing is uploaded.</p>
+  <p class="lead">Pick what you want, then download a <code>code.ips</code> patch for the English fan translation (World Tree Translation, v1 or v1.1) of the Nintendo 3DS game. Everything happens in this page: no game data is needed and nothing is uploaded.</p>
 
   <form id="form">
   <section>
@@ -70,10 +70,6 @@
     <div class="opt">
       <label><input type="checkbox" id="invert"> Invert up and down</label>
       <p class="hint">Applies to the tilt, the nudge and the battle camera.</p>
-    </div>
-    <div class="opt">
-      <label><input type="checkbox" id="skipIntro" checked> Skippable intro</label>
-      <p class="hint">Hold Y to skip the opening movie of a new game.</p>
     </div>
   </section>
 
@@ -136,7 +132,7 @@
 
   <section>
     <h2>Check your copy of the game <small>(optional)</small></h2>
-    <p class="hint">The patch is made for one exact version of the game's code: the game with v1 of the translation applied. Choose your decrypted, translated <code>.3ds</code> or <code>.cia</code> to check that it matches. The file is read here in the browser and is not sent anywhere.</p>
+    <p class="hint">The patch works with two versions of the game's code: the game with v1 or v1.1 of the translation applied. Choose your decrypted, translated <code>.3ds</code> or <code>.cia</code> to check that it matches. The file is read here in the browser and is not sent anywhere.</p>
     <p><input type="file" id="rom" accept=".3ds,.cia,.bin"></p>
     <p class="status" id="romStatus" role="status"></p>
   </section>
@@ -185,7 +181,7 @@
     }
     if (!on('fade') || values.CULL_FADE > values.CULL_DIST) values.CULL_FADE = values.CULL_DIST;   // no fade
     return {
-      tilt: on('tilt'), nudge: on('nudge'), orbit: on('orbit'), skipIntro: on('skipIntro'), invert: on('invert'),
+      tilt: on('tilt'), nudge: on('nudge'), orbit: on('orbit'), invert: on('invert'),
       fastSpeed: on('fast') && zr !== 'off' ? Number($('fastSpeed').value) : 0,
       mode: on('s3d') ? (on('cull') ? (on('zl') ? 'cullzl' : 'cull') : 'both') : 'none',
       bars: on('s3d') && on('bars'), catchup: on('catchup'), fastForward: on('ff') && zr !== 'off', zrToggle: zr === 'toggle' && (on('fast') || on('ff')), values,
@@ -193,7 +189,7 @@
   }
   function command(o) {
     const f = [];
-    if (!o.tilt) f.push('--no-tilt'); if (!o.nudge) f.push('--no-nudge'); if (!o.skipIntro) f.push('--no-skip-intro');
+    if (!o.tilt) f.push('--no-tilt'); if (!o.nudge) f.push('--no-nudge');
     if (!o.fastSpeed) f.push('--no-fast-battles'); else if (o.fastSpeed !== data.defaultSpeed) f.push('BATTLE_SPEED=' + o.fastSpeed);
     if (o.invert) f.push('--invert'); if (o.orbit) f.push('--orbit'); if (o.zrToggle) f.push('--zr-toggle');
     if (o.mode === 'both') f.push('--stereo', '--both'); if (o.mode === 'cull') f.push('--cull'); if (o.mode === 'cullzl') f.push('--cull', '--zl');
@@ -207,7 +203,7 @@
       el.hidden = !el.dataset.for.split(' ').every((id) => $(id).type === 'checkbox' ? $(id).checked : $(id).value !== 'off');
     }
     const o = options();
-    const nothing = !o.tilt && !o.nudge && !o.orbit && !o.skipIntro && !o.fastSpeed && o.mode === 'none' && !o.catchup && !o.fastForward;
+    const nothing = !o.tilt && !o.nudge && !o.orbit && !o.fastSpeed && o.mode === 'none' && !o.catchup && !o.fastForward;
     $('go').disabled = nothing;
     $('cmd').textContent = command(o);
     status.className = 'status';
@@ -241,8 +237,8 @@
       out.textContent = 'Checking…';
       const code = await file.slice(off, off + data.codeSize).arrayBuffer();
       const sum = [...new Uint8Array(await crypto.subtle.digest('SHA-1', code))].map((b) => b.toString(16).padStart(2, '0')).join('');
-      if (sum === data.codeSha1) { out.className = 'status ok'; out.textContent = 'This is the version the patch is made for.'; }
-      else { out.className = 'status bad'; out.textContent = 'This file\'s code differs from the version the patch is made for (or the file is encrypted). The patch will probably not work with it.'; }
+      if (data.codeSha1.includes(sum)) { out.className = 'status ok'; out.textContent = 'The patch works with this version.'; }
+      else { out.className = 'status bad'; out.textContent = 'This file\'s code differs from the versions the patch is made for (or the file is encrypted). The patch will probably not work with it.'; }
     } catch (e) { out.className = 'status bad'; out.textContent = e.message; }
   });
   refresh();

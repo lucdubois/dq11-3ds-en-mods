@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '..', '..'); sys.path.insert(0, os.path.join(ROOT, 'mod'))
 from mkweb import code_of, SETTINGS
 def flags(o, v):
-    f = [x for x, on in (('--no-tilt', not o['tilt']), ('--no-nudge', not o['nudge']), ('--no-skip-intro', not o['skip']), ('--invert', o['invert']), ('--orbit', o['orbit']), ('--zr-toggle', o['zr'] == 1),
+    f = [x for x, on in (('--no-tilt', not o['tilt']), ('--no-nudge', not o['nudge']), ('--invert', o['invert']), ('--orbit', o['orbit']), ('--zr-toggle', o['zr'] == 1),
                          ('--no-fast-battles', not o['fast'] or o['zr'] == 2), ('--catchup', o['catchup']), ('--no-fast-forward', not o['ff'] or o['zr'] == 2), ('--profile', o['s3d'] and o['bars'])) if on]
     if o['fast'] and o['zr'] != 2: f.append('BATTLE_SPEED=%d' % o['fast'])
     if o['s3d']: f += ['--cull'] if o['cull'] else ['--stereo', '--both']
@@ -22,10 +22,10 @@ def main():
         subprocess.run(['c++', '-std=c++11', '-O1', '-o', exe, os.path.join(HERE, 'host.cpp')], check=True)
         jobs = []; args = []
         for i in range(N):          # the option sets first: each run applies all sets up to its own, so the runs don't depend on each other
-            o = {k: rnd.randint(0, 1) for k in ('tilt', 'nudge', 'skip', 'invert', 'catchup', 's3d', 'cull', 'fade', 'swap', 'bars', 'ff', 'orbit')}; o['fast'] = rnd.choice((0, 2, 3, 4)); o['zr'] = rnd.choice((0, 1, 2))
+            o = {k: rnd.randint(0, 1) for k in ('tilt', 'nudge', 'invert', 'catchup', 's3d', 'cull', 'fade', 'swap', 'bars', 'ff', 'orbit')}; o['fast'] = rnd.choice((0, 2, 3, 4)); o['zr'] = rnd.choice((0, 1, 2))
             v = {n: round(rnd.uniform(s[1], s[2]) / s[3]) * s[3] for n, s in SETTINGS.items()}
             v = {n: float('%g' % x) for n, x in v.items()}
-            args += [''.join(str(o[k]) for k in ('tilt', 'nudge', 'skip', 'invert', 'fast', 'catchup', 's3d', 'cull', 'fade', 'swap', 'bars', 'ff', 'orbit', 'zr'))] + [repr(v[n]) for n in SETTINGS]
+            args += [''.join(str(o[k]) for k in ('tilt', 'nudge', 'invert', 'fast', 'catchup', 's3d', 'cull', 'fade', 'swap', 'bars', 'ff', 'orbit', 'zr'))] + [repr(v[n]) for n in SETTINGS]
             jobs.append((i, o, v, list(args)))
         def one(job):
             i, o, v, args = job

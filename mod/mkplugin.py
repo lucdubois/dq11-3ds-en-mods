@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Makes plugin/Sources/patches.inc for the 3GX plugin from docs/data.js (run mkweb.py first):
 
-    python3 mod/mkplugin.py <game.3ds, game.cia or code.bin>
+    python3 mod/mkplugin.py <game.3ds, game.cia or code.bin> [the same game with another version of the translation...]
 
-The plugin holds the same pieces as the web builder and writes them into the running game. The game file is only read to
-store a checksum of its code, so that the plugin leaves any other version of the game alone."""
-import sys, os, re, json, zlib
+The plugin holds the same pieces as the web builder and writes them into the running game. The game files are only read
+to store checksums of their code, so that the plugin leaves any other version of the game alone."""
+import sys, os, re, json, zlib, hashlib
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from mkweb import code_of, FORMULAS, SETTINGS
 DATA = os.path.join(HERE, '..', 'docs', 'data.js'); OUT = os.path.join(HERE, '..', 'plugin', 'Sources', 'patches.inc')
@@ -14,7 +14,7 @@ EXTRA = (0x1021e8, 0x5b0430, 0x5b1d40, 0x5b22cc)     # what the plugin's own hoo
 KINDS = ('none', 'alt', 'both', 'cull', 'cullzl')
 def main():
     d = json.loads(re.sub(r'^[^{]*', '', open(DATA).read()).rstrip().rstrip(';'))
-    code = code_of(sys.argv[1]); assert len(code) == d['codeSize']
+    codes = [code_of(g) for g in sys.argv[1:]]; assert [hashlib.sha1(c).hexdigest() for c in codes] == d['codeSha1'], 'run mkweb.py with the same games first'
     blob = bytearray(); where = {}; recs = []; rec_of = {}; holes = []; lists = []
     fn = list(FORMULAS)
     def rec(r):
@@ -28,7 +28,7 @@ def main():
         return rec_of[key]
     def piece(m, k):
         ids = [rec(r) for r in d['modules'][m][k]]; lists.append((len(ids), ids)); return len(lists) - 1
-    std = [piece('std', format(i, '03b')) for i in range(8)]
+    std = [piece('std', format(i, '02b')) for i in range(4)]
     fast = [piece('fast', str(n)) for n in [0] + d['speeds']]
     orb = [piece('orbit', str(i)) for i in (0, 1)]
     tog = [piece('toggle', str(i)) for i in (0, 1)]
@@ -41,9 +41,10 @@ def main():
     for p in pages: ranges += [(p, LUMA[0] - p), (LUMA[1], p + 0x1000 - LUMA[1])] if p <= LUMA[0] < p + 0x1000 else [(p, 0x1000)]
     for n, ids in lists: start.append((len(flat), n)); flat.extend(ids)
     o = ['// made by mod/mkplugin.py from docs/data.js. Do not edit.',
-         '// every part of the game that a patch touches (4 KB pages; start, length), with the checksum it must have before (the framework changes a few',
+         '// every part of the game that a patch touches (4 KB pages; start, length), with the checksum it must have before, for each version of the\n// translation (in the order given to mkplugin.py; all of one column must match). (The framework changes a few',
          '// instructions elsewhere in the game for itself, so the whole code cannot be checked)',
-         'static const u32 kCheck[][3] = {' + ' '.join('{0x%x,0x%x,0x%08xu},' % (p, n, zlib.crc32(code[p-0x100000:p-0x100000+n])) for p, n in ranges) + '};',
+         '#define N_VERSIONS %d' % len(codes),
+         'static const u32 kCheck[][2 + N_VERSIONS] = {' + ' '.join('{0x%x,0x%x,%s},' % (p, n, ','.join('0x%08xu' % zlib.crc32(c[p-0x100000:p-0x100000+n]) for c in codes)) for p, n in ranges) + '};',
          '#define N_SPEEDS %d' % len(d['speeds']), 'static const int kSpeeds[] = {%s};' % ', '.join(map(str, d['speeds'])),
          '#define DEFAULT_SPEED %d' % d['defaultSpeed'],
          'enum { %s, N_SETTINGS };' % ', '.join('S_' + n for n in d['settings']),
@@ -56,7 +57,7 @@ def main():
         ['};', 'static const Hole kHoles[] = {' + ' '.join('{%d,%d},' % h for h in holes) + '};',
          'static const u16 kRecList[] = {' + ','.join(map(str, flat)) + '};',
          'static const Piece kPieces[] = {' + ' '.join('{%d,%d},' % s for s in start) + '};',
-         'static const u8 kStd[8] = {%s};          // tilt*4 + nudge*2 + intro skip' % ','.join(map(str, std)),
+         'static const u8 kStd[4] = {%s};          // tilt*2 + nudge' % ','.join(map(str, std)),
          'static const u8 kFast[N_SPEEDS + 1] = {%s};   // 0 = off, then kSpeeds' % ','.join(map(str, fast)),
          'static const u8 kOrbit[2] = {%s};         // battle camera: off, on' % ','.join(map(str, orb)),
          'static const u8 kToggle[2] = {%s};        // ZR switches the speed-up: off, on' % ','.join(map(str, tog)),

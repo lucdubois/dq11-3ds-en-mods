@@ -10,7 +10,7 @@
     struct Options
     {
         u32 magic, version;
-        u8 tilt, nudge, skipIntro, invert;
+        u8 tilt, nudge, unused, invert;        // unused: until 1.4 the intro skip, which the translation does itself since v1.1
         u8 fast;                                // 0 = off, else the speed while ZR is held
         u8 catchup, s3d, cull, fade, swap, bars;       // swap: ZL twice switches between 2D and 3D (until 1.2: ZL drew every NPC)
         u8 ff;                                  // fast-forward outside battles while ZR is held, at v[S_FF_SPEED]
@@ -30,7 +30,7 @@
     {
         memset(&o, 0, sizeof(o));
         o.magic = kMagic; o.version = kVersion;
-        o.tilt = o.nudge = o.skipIntro = 1;
+        o.tilt = o.nudge = 1;
         o.fast = DEFAULT_SPEED;
         o.catchup = o.s3d = o.cull = o.fade = o.swap = o.areas = 1;
         o.ff = 1;                                   // the battle camera (orbit) is off unless chosen
@@ -102,7 +102,7 @@
         int fast = 0;
         for (int i = 0; i < N_SPEEDS; i++) if (o.fast == kSpeeds[i]) fast = i + 1;
         TakeOut();
-        PutIn(kStd[(o.tilt ? 4 : 0) | (o.nudge ? 2 : 0) | (o.skipIntro ? 1 : 0)], o);
+        PutIn(kStd[(o.tilt ? 2 : 0) | (o.nudge ? 1 : 0)], o);
         PutIn(kFast[o.zr == ZR_OFF ? 0 : fast], o);
         PutIn(kOrbit[o.orbit ? 1 : 0], o);
         PutIn(kToggle[o.zr == ZR_TOGGLE ? 1 : 0], o);
